@@ -1,8 +1,9 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterOutlet, Router } from '@angular/router';
 import { NavbarComponent } from './components/navbar/navbar.component';
 import { ToastComponent } from './components/toast/toast.component';
+import { PreferencesService } from './services/preferences.service';
 
 @Component({
   selector: 'app-root',
@@ -29,8 +30,13 @@ import { ToastComponent } from './components/toast/toast.component';
     }
   `]
 })
-export class App {
+export class App implements OnInit {
   private router = inject(Router);
+  private prefs = inject(PreferencesService);
+
+  ngOnInit() {
+    this.prefs.loadFromServer();
+  }
 
   isPublicRoute(): boolean {
     return this.router.url.startsWith('/public/');

@@ -1,3 +1,5 @@
+@import '@angular/cdk/overlay-prebuilt.css';
+
 :root {
   --bg-app: #0d0d12;
   --bg-card: #15151c;
@@ -38,6 +40,315 @@
   --shadow-sm: 0 1px 3px rgba(0,0,0,0.4);
   --shadow-md: 0 4px 14px rgba(0,0,0,0.5);
   --shadow-lg: 0 10px 30px rgba(0,0,0,0.65);
+}
+
+:root[data-theme="light"] {
+  --bg-app: #f4f5f9;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f8fafc;
+  --bg-input: #f8fafc;
+  --bg-input-border: #cbd5e1;
+  --bg-modal: #ffffff;
+  --border-color: #e2e8f0;
+  --border-light: #cbd5e1;
+  --text-main: #0f172a;
+  --text-muted: #475569;
+  --text-dim: #64748b;
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08);
+  --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.1);
+  --shadow-lg: 0 10px 30px rgba(15, 23, 42, 0.14);
+}
+
+:root[data-theme="light"] body {
+  background-color: var(--bg-app);
+  color: var(--text-main);
+}
+
+:root[data-theme="light"] .navbar,
+:root[data-theme="light"] .panel-card,
+:root[data-theme="light"] .settings-card,
+:root[data-theme="light"] .content-card,
+:root[data-theme="light"] .stat-box,
+:root[data-theme="light"] .profile-card,
+:root[data-theme="light"] .payments-section,
+:root[data-theme="light"] .kanban-col,
+:root[data-theme="light"] .table-card,
+:root[data-theme="light"] .table-wrapper,
+:root[data-theme="light"] .table-wrap,
+:root[data-theme="light"] .table-section,
+:root[data-theme="light"] .kpi-card,
+:root[data-theme="light"] .stat-card,
+:root[data-theme="light"] .summary-card,
+:root[data-theme="light"] .hero-card,
+:root[data-theme="light"] .metric-card,
+:root[data-theme="light"] .type-card,
+:root[data-theme="light"] .member-card,
+:root[data-theme="light"] .day-card,
+:root[data-theme="light"] .quick-stats-bar,
+:root[data-theme="light"] .info-banner,
+:root[data-theme="light"] .modal-content,
+:root[data-theme="light"] .modal-content-lg,
+:root[data-theme="light"] .modal-header,
+:root[data-theme="light"] .modal-footer,
+:root[data-theme="light"] .drawer-header,
+:root[data-theme="light"] .drawer-footer,
+:root[data-theme="light"] .preview-modal,
+:root[data-theme="light"] .confirm-card,
+:root[data-theme="light"] .drawer-panel,
+:root[data-theme="light"] .summary-bar,
+:root[data-theme="light"] .m-card,
+:root[data-theme="light"] .create-menu,
+:root[data-theme="light"] .user-dropdown,
+:root[data-theme="light"] .col-filter-popover,
+:root[data-theme="light"] .action-dropdown,
+:root[data-theme="light"] .overlay-menu,
+:root[data-theme="light"] .loc-ac-dropdown,
+:root[data-theme="light"] .ac-dropdown {
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+}
+
+:root[data-theme="light"] .schedule-row,
+:root[data-theme="light"] .pax-form-card,
+:root[data-theme="light"] .inline-schedule-card,
+:root[data-theme="light"] .traveller-balance-box,
+:root[data-theme="light"] .bulk-bar,
+:root[data-theme="light"] .pagination-bar,
+:root[data-theme="light"] .tenant-badge,
+:root[data-theme="light"] .custom-fields-box,
+:root[data-theme="light"] .activity-item,
+:root[data-theme="light"] .shortcut-item,
+:root[data-theme="light"] .stat-number,
+:root[data-theme="light"] .activity-icon,
+:root[data-theme="light"] .role-select,
+:root[data-theme="light"] .view-toggle,
+:root[data-theme="light"] .pills-track,
+:root[data-theme="light"] .pic-thumb,
+:root[data-theme="light"] .card-avatar,
+:root[data-theme="light"] .work-badge,
+:root[data-theme="light"] .photo-box,
+:root[data-theme="light"] .hero-image-box,
+:root[data-theme="light"] .progress-track,
+:root[data-theme="light"] .kpi-icon,
+:root[data-theme="light"] .duration-tag,
+:root[data-theme="light"] .pill-btn,
+:root[data-theme="light"] .dynamic-section,
+:root[data-theme="light"] .detail-box,
+:root[data-theme="light"] .custom-fields-display,
+:root[data-theme="light"] .attachment-file,
+:root[data-theme="light"] .sort-box select {
+  background: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+  color: #1e293b !important;
+}
+
+:root[data-theme="light"] .view-toggle button.active {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+
+:root[data-theme="light"] .type-pill-btn {
+  color: #475569 !important;
+}
+
+:root[data-theme="light"] .type-pill-btn:hover:not(.active) {
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+:root[data-theme="light"] .dynamic-heading {
+  color: #0f172a !important;
+}
+
+:root[data-theme="light"] .type-pill-btn.active,
+:root[data-theme="light"] .pill-btn.active {
+  background: var(--primary-light) !important;
+  color: var(--primary) !important;
+  border-color: var(--primary) !important;
+}
+
+:root[data-theme="light"] .marker-line {
+  background: #cbd5e1 !important;
+}
+
+:root[data-theme="light"] .duration-tag {
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+:root[data-theme="light"] .close-btn,
+:root[data-theme="light"] .close-x,
+:root[data-theme="light"] .eye-btn,
+:root[data-theme="light"] .trip-code,
+:root[data-theme="light"] .m-code {
+  color: #334155 !important;
+}
+
+:root[data-theme="light"] .modal-header h2,
+:root[data-theme="light"] .drawer-header h2,
+:root[data-theme="light"] .drawer-header h3,
+:root[data-theme="light"] .custom-title {
+  color: #0f172a !important;
+}
+
+:root[data-theme="light"] .tab-bar {
+  border-color: #e2e8f0 !important;
+}
+
+:root[data-theme="light"] .tab-bar button {
+  color: #475569 !important;
+  background: transparent !important;
+}
+
+:root[data-theme="light"] .tab-bar button.active {
+  background: var(--primary-light) !important;
+  color: var(--primary) !important;
+  border-bottom-color: var(--primary) !important;
+}
+
+:root[data-theme="light"] .summary-bar .val,
+:root[data-theme="light"] .m-card .m-val,
+:root[data-theme="light"] .node-act,
+:root[data-theme="light"] .timeline-title,
+:root[data-theme="light"] .progress-title,
+:root[data-theme="light"] .progress-pct {
+  color: #0f172a !important;
+}
+
+:root[data-theme="light"] .summary-bar .lbl,
+:root[data-theme="light"] .m-card .m-lbl,
+:root[data-theme="light"] .node-time,
+:root[data-theme="light"] .node-loc {
+  color: #475569 !important;
+}
+
+:root[data-theme="light"] .card-header,
+:root[data-theme="light"] .col-header,
+:root[data-theme="light"] .info-grid {
+  border-color: #e2e8f0 !important;
+}
+
+:root[data-theme="light"] .page-title,
+:root[data-theme="light"] .title,
+:root[data-theme="light"] .panel-title,
+:root[data-theme="light"] .card-heading,
+:root[data-theme="light"] .card-title,
+:root[data-theme="light"] .col-title,
+:root[data-theme="light"] .shortcut-title,
+:root[data-theme="light"] .stat-desc strong,
+:root[data-theme="light"] .stat-number,
+:root[data-theme="light"] .m-name,
+:root[data-theme="light"] .profile-name,
+:root[data-theme="light"] .i-val,
+:root[data-theme="light"] .s-val,
+:root[data-theme="light"] .brand-title,
+:root[data-theme="light"] .td-name,
+:root[data-theme="light"] .td-code,
+:root[data-theme="light"] .name-text,
+:root[data-theme="light"] .kpi-value,
+:root[data-theme="light"] .stat-value,
+:root[data-theme="light"] .summary-value,
+:root[data-theme="light"] .card-value,
+:root[data-theme="light"] .table-heading,
+:root[data-theme="light"] .section-title,
+:root[data-theme="light"] .user-dropdown-info strong,
+:root[data-theme="light"] .cfp-header,
+:root[data-theme="light"] .loc-ac-item strong,
+:root[data-theme="light"] .ac-item strong,
+:root[data-theme="light"] h1,
+:root[data-theme="light"] h2,
+:root[data-theme="light"] h3,
+:root[data-theme="light"] h4 {
+  color: #0f172a !important;
+}
+
+:root[data-theme="light"] .nav-link,
+:root[data-theme="light"] .page-subtitle,
+:root[data-theme="light"] .subtitle,
+:root[data-theme="light"] .sub-text,
+:root[data-theme="light"] .card-subheading,
+:root[data-theme="light"] .kpi-label,
+:root[data-theme="light"] .stat-label,
+:root[data-theme="light"] .summary-label,
+:root[data-theme="light"] .s-lbl,
+:root[data-theme="light"] .i-lbl,
+:root[data-theme="light"] .activity-desc,
+:root[data-theme="light"] .address-text,
+:root[data-theme="light"] .sub-headers,
+:root[data-theme="light"] label {
+  color: #475569 !important;
+}
+
+:root[data-theme="light"] .nav-link.active {
+  color: #0f172a !important;
+}
+
+:root[data-theme="light"] input:not([type="checkbox"]):not([type="color"]),
+:root[data-theme="light"] select,
+:root[data-theme="light"] textarea,
+:root[data-theme="light"] .cfp-input {
+  background: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+:root[data-theme="light"] .figma-table th,
+:root[data-theme="light"] table th {
+  background: #f1f5f9 !important;
+  color: #475569 !important;
+  border-color: #e2e8f0 !important;
+}
+
+:root[data-theme="light"] .figma-table td,
+:root[data-theme="light"] table td {
+  color: #1e293b !important;
+  border-color: #e2e8f0 !important;
+}
+
+:root[data-theme="light"] .figma-table tbody tr:hover,
+:root[data-theme="light"] table tbody tr:hover {
+  background: #f8fafc !important;
+}
+
+:root[data-theme="light"] .figma-table tr.selected {
+  background: #fff7ed !important;
+}
+
+:root[data-theme="light"] .menu-item,
+:root[data-theme="light"] .action-dropdown button,
+:root[data-theme="light"] .loc-ac-item,
+:root[data-theme="light"] .ac-item {
+  color: #1e293b !important;
+}
+
+:root[data-theme="light"] .menu-item:hover,
+:root[data-theme="light"] .action-dropdown button:hover,
+:root[data-theme="light"] .loc-ac-item:hover,
+:root[data-theme="light"] .ac-item:hover {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+:root[data-theme="light"] .btn-secondary,
+:root[data-theme="light"] .btn-outline-secondary,
+:root[data-theme="light"] .btn-export,
+:root[data-theme="light"] .btn-action-dots,
+:root[data-theme="light"] .back-btn,
+:root[data-theme="light"] .icon-box-btn {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #1e293b !important;
+}
+
+:root[data-theme="light"] .tab-btn {
+  color: #475569 !important;
+}
+
+:root[data-theme="light"] .tab-btn.active {
+  color: var(--primary) !important;
 }
 
 * {
@@ -220,4 +531,17 @@ input::placeholder, textarea::placeholder {
 @keyframes slideUp {
   from { transform: translateY(18px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
+}
+
+.global-date-invalid {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.25);
+}
+
+.global-date-error {
+  display: block;
+  color: #f87171;
+  font-size: 0.75rem;
+  font-weight: 500;
+  margin-top: 4px;
 }

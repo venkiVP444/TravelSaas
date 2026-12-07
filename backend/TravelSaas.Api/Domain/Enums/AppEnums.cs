@@ -58,3 +58,11 @@ public enum ScheduleStatus
     Delayed
 }
 
+public enum BookingRequestStatus
+{
+    Pending,
+    Confirmed,
+    Rejected,
+    Cancelled
+}
+

@@ -1,15 +1,27 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../services/api.service';
 import { ToastService } from '../../services/toast.service';
-import { TripDetail, MemberItem, ResourceItem } from '../../models/models';
+import { TripDetail, MemberItem, ResourceItem, ResourceConflict, TripTraveller } from '../../models/models';
+import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
+import { LocationAutocompleteComponent } from '../shared/location-autocomplete.component';
+import { CountryCode } from 'libphonenumber-js';
+import { COUNTRY_PHONE_OPTIONS, getCountryCallingPrefix, processPhoneInput } from '../../utils/phone.util';
+import { extractOriginCity, isPlaceInsideOrigin } from '../../utils/location.util';
+import {
+  calculateAgeFromIso,
+  formatDobSlashInput,
+  parseStrictDateOnly,
+  todayLocalIso,
+  validateDateValue
+} from '../../utils/date.util';
 
 @Component({
   selector: 'app-trip-details',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule],
+  imports: [CommonModule, RouterModule, FormsModule, ConfirmDialogComponent, LocationAutocompleteComponent],
   template: `
     <div class="trip-details-page" *ngIf="trip(); else loadingTpl">
       <!-- Top Header Navigation -->
@@ -23,12 +35,42 @@ import { TripDetail, MemberItem, ResourceItem } from '../../models/models';
         </div>
 
         <div class="header-actions">
-          <button class="btn btn-secondary" (click)="openPublishModal()">
+          <button
+            *ngIf="trip()?.status === 'Upcoming'"
+            class="btn btn-success"
+            [disabled]="!canStartTrip()"
+            [title]="!canStartTrip() ? startTripDisabledHint() : 'Mark this trip as Active and begin operations'"
+            (click)="requestStatusChange('Active', 'Start Trip', 'Mark this trip as Active and begin operations?')"
+          >
+            ▶ Start Trip
+          </button>
+          <span *ngIf="trip()?.status === 'Upcoming' && !canStartTrip()" class="start-hint-pill">
+            {{ startTripDisabledHint() }}
+          </span>
+          <button
+            *ngIf="trip()?.status === 'Active'"
+            class="btn btn-success"
+            (click)="requestStatusChange('Completed', 'Complete Trip', 'Mark this trip as Completed? Public bookings will close while preserving all historical data.')"
+          >
+            ✓ Complete Trip
+          </button>
+          <button
+            *ngIf="trip()?.status === 'Upcoming' || trip()?.status === 'Active'"
+            class="btn btn-outline-danger"
+            (click)="requestStatusChange('Canceled', 'Cancel Trip', 'Are you sure you want to cancel this trip? Public booking will be disabled while preserving traveller and payment records.')"
+          >
+            Cancel Trip
+          </button>
+          <button *ngIf="trip()?.status !== 'Completed'" class="btn btn-secondary" (click)="editTrip()">✎ Edit</button>
+          <button
+            *ngIf="trip()?.status !== 'Completed' && trip()?.status !== 'Canceled'"
+            class="btn btn-primary"
+            (click)="openPublishModal()"
+          >
             <span *ngIf="trip()?.isPublished">🌐 Share Public Link</span>
             <span *ngIf="!trip()?.isPublished">🌐 Publish Trip</span>
           </button>
-          <button class="btn btn-secondary" (click)="editTrip()">✎ Edit</button>
-          <a routerLink="/trips/create" class="btn btn-primary">+ Create Trip</a>
+          <button *ngIf="trip()?.status === 'Completed'" class="btn btn-primary" (click)="requestCloneTrip()">📋 Clone Trip</button>
         </div>
       </div>
 
@@ -38,7 +80,7 @@ import { TripDetail, MemberItem, ResourceItem } from '../../models/models';
         <div class="left-col">
           <div class="hero-card">
             <div class="hero-image-box">
-              <img *ngIf="trip()?.thumbnailUrl" [src]="trip()?.thumbnailUrl" alt="Thumbnail" />
+              <img *ngIf="trip()?.thumbnailUrl" [src]="resolveAssetUrl(trip()?.thumbnailUrl)" alt="Thumbnail" />
               <div *ngIf="!trip()?.thumbnailUrl" class="placeholder-img">
                 <span>🌄</span>
               </div>
@@ -115,7 +157,7 @@ import { TripDetail, MemberItem, ResourceItem } from '../../models/models';
             </div>
             <div class="metric-item">
               <span class="lbl">Last Booking Date</span>
-              <strong class="val">{{ trip()?.startDateTime | date:'dd MMM yyyy' }}</strong>
+              <strong class="val">{{ (trip()?.lastBookingDate || trip()?.startDateTime) | date:'dd MMM yyyy' }}</strong>
             </div>
             <div class="metric-item">
               <span class="lbl">Total Seats</span>
@@ -135,7 +177,7 @@ import { TripDetail, MemberItem, ResourceItem } from '../../models/models';
           <div class="metrics-cards-row">
             <div class="m-card">
               <span class="m-lbl">Booked Travelers</span>
-              <strong class="m-val">{{ trip()?.bookedSeats }} (M 18 / W 12 / C 5)</strong>
+              <strong class="m-val">{{ trip()?.bookedSeats }} ({{ travellerBreakdown() }})</strong>
             </div>
             <div class="m-card">
               <span class="m-lbl">Food Info</span>
@@ -178,15 +220,61 @@ import { TripDetail, MemberItem, ResourceItem } from '../../models/models';
 
           <!-- Functional Tab Bar -->
           <div class="tab-bar">
-            <button [class.active]="activeTab === 'team'" (click)="activeTab = 'team'">
-              Team Members ({{ trip()?.teamMembers?.length }})
+            <button [class.active]="activeTab === 'bookings'" (click)="activeTab = 'bookings'">
+              Booking Requests ({{ pendingBookingCount() }})
             </button>
             <button [class.active]="activeTab === 'travellers'" (click)="activeTab = 'travellers'">
-              Traveller Details ({{ trip()?.travellers?.length }})
+              Traveller Details ({{ trip()?.travellers?.length || 0 }})
+            </button>
+            <button [class.active]="activeTab === 'team'" (click)="activeTab = 'team'">
+              Team Members ({{ trip()?.teamMembers?.length || 0 }})
             </button>
             <button [class.active]="activeTab === 'resources'" (click)="activeTab = 'resources'">
-              Allocated Resources ({{ trip()?.resources?.length }})
+              Allocated Resources ({{ trip()?.resources?.length || 0 }})
             </button>
+            <button [class.active]="activeTab === 'expenses'" (click)="activeTab = 'expenses'">
+              Expenses ({{ trip()?.expenses?.length || 0 }})
+            </button>
+          </div>
+
+          <!-- Tab 0: Booking Requests Queue -->
+          <div class="table-section" *ngIf="activeTab === 'bookings'">
+            <div class="table-header-flex">
+              <h3 class="table-heading">Public Booking &amp; Inquiry Requests</h3>
+              <span class="capacity-pill">
+                {{ trip()?.availableSeats }} of {{ trip()?.totalSeats }} seats available
+              </span>
+            </div>
+
+            <table class="figma-table">
+              <thead>
+                <tr>
+                  <th>Customer</th>
+                  <th>Phone / Email</th>
+                  <th>Seats (A / C)</th>
+                  <th>Pickup</th>
+                  <th>Food</th>
+                  <th>Status</th>
+                  <th>Booked On</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let b of trip()?.bookingRequests">
+                  <td class="td-name">{{ b.customerName }}</td>
+                  <td>{{ b.phone }} <span *ngIf="b.email" class="sub-text">{{ b.email }}</span></td>
+                  <td>{{ b.totalRequestedSeats }} ({{ b.adultCount }}A / {{ b.childCount }}C)</td>
+                  <td><span class="loc-truncate" [title]="b.pickupLocation || ''">{{ b.pickupLocation || '-' }}</span></td>
+                  <td>{{ b.foodPreference }}</td>
+                  <td>
+                    <span class="badge" [ngClass]="'badge-' + b.status.toLowerCase()">{{ b.status }}</span>
+                  </td>
+                  <td>{{ b.createdAt | date:'dd MMM, HH:mm' }}</td>
+                </tr>
+                <tr *ngIf="!trip()?.bookingRequests?.length">
+                  <td colspan="7" class="empty-cell">No public bookings received yet.</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
 
           <!-- Tab 1: Team Members Detail Table -->
@@ -225,7 +313,10 @@ import { TripDetail, MemberItem, ResourceItem } from '../../models/models';
                   <td>{{ tm.workType }}</td>
                   <td>{{ tm.foodInfo }}</td>
                   <td>
-                    <a [routerLink]="['/team', tm.memberId]" class="link-view">View</a>
+                    <div class="row-actions">
+                      <a [routerLink]="['/team', tm.memberId]" class="link-view">View</a>
+                      <button class="del-sched-btn" (click)="requestUnassignTeam(tm.id!)" title="Unassign">✕</button>
+                    </div>
                   </td>
                 </tr>
                 <tr *ngIf="!trip()?.teamMembers?.length">
@@ -268,8 +359,8 @@ import { TripDetail, MemberItem, ResourceItem } from '../../models/models';
                   <td>{{ tr.ageGender }}</td>
                   <td>{{ tr.contact }}</td>
                   <td><span class="type-pill">{{ tr.type }}</span></td>
-                  <td>{{ tr.pickupLocation || '-' }}</td>
-                  <td>{{ tr.dropLocation || '-' }}</td>
+                  <td><span class="loc-truncate" [title]="tr.pickupLocation || ''">{{ tr.pickupLocation || '-' }}</span></td>
+                  <td><span class="loc-truncate" [title]="tr.dropLocation || ''">{{ tr.dropLocation || '-' }}</span></td>
                   <td>
                     <span class="badge" [ngClass]="'badge-' + tr.paymentStatus.toLowerCase()">
                       {{ tr.paymentStatus }}
@@ -279,7 +370,14 @@ import { TripDetail, MemberItem, ResourceItem } from '../../models/models';
                   <td>₹{{ tr.balanceAmount | number }}</td>
                   <td>{{ tr.foodInfo }}</td>
                   <td>
-                    <button class="del-sched-btn" (click)="deleteTraveller(tr.id!)" title="Remove Traveller">✕</button>
+                    <div class="row-actions">
+                      <button
+                        *ngIf="tr.balanceAmount > 0"
+                        class="btn btn-outline-primary btn-xs"
+                        (click)="openRecordPaymentModal(tr)"
+                      >+ Pay</button>
+                      <button class="del-sched-btn" (click)="requestDeleteTraveller(tr.id!)" title="Remove Traveller">✕</button>
+                    </div>
                   </td>
                 </tr>
                 <tr *ngIf="!trip()?.travellers?.length">
@@ -301,15 +399,19 @@ import { TripDetail, MemberItem, ResourceItem } from '../../models/models';
             <table class="figma-table">
               <thead>
                 <tr>
+                  <th>Day / Time</th>
                   <th>Resource Code</th>
                   <th>Name</th>
                   <th>Type</th>
                   <th>Ownership</th>
+                  <th>Vendor / Contact</th>
                   <th>Notes</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
                 <tr *ngFor="let res of trip()?.resources">
+                  <td>Day {{ res.dayNumber || 1 }} <span *ngIf="res.timeString">• {{ res.timeString }}</span></td>
                   <td class="td-code">{{ res.resourceCode }}</td>
                   <td class="td-name">{{ res.name }}</td>
                   <td>{{ res.resourceType }}</td>
@@ -318,10 +420,54 @@ import { TripDetail, MemberItem, ResourceItem } from '../../models/models';
                       {{ res.ownership }}
                     </span>
                   </td>
+                  <td>{{ res.partnerName || '-' }} <span *ngIf="res.contactNo" class="sub-text">{{ res.contactNo }}</span></td>
                   <td>{{ res.notes || '-' }}</td>
+                  <td>
+                    <button class="del-sched-btn" (click)="requestUnassignResource(res.id!)" title="Remove Allocation">✕</button>
+                  </td>
                 </tr>
                 <tr *ngIf="!trip()?.resources?.length">
-                  <td colspan="5" class="empty-cell">No resources allocated to this trip yet.</td>
+                  <td colspan="8" class="empty-cell">No resources allocated to this trip yet.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Tab 4: Trip Expenses -->
+          <div class="table-section" *ngIf="activeTab === 'expenses'">
+            <div class="table-header-flex">
+              <h3 class="table-heading">Operational Trip Expenses</h3>
+              <button class="btn btn-outline-primary btn-sm" (click)="openAddExpenseModal()">
+                + Record Expense
+              </button>
+            </div>
+
+            <table class="figma-table">
+              <thead>
+                <tr>
+                  <th>Category</th>
+                  <th>Title</th>
+                  <th>Vendor / Payee</th>
+                  <th>Date</th>
+                  <th>Amount</th>
+                  <th>Notes</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let exp of trip()?.expenses">
+                  <td><span class="role-pill">{{ exp.category }}</span></td>
+                  <td class="td-name">{{ exp.title }}</td>
+                  <td>{{ exp.vendorOrPayee || '-' }}</td>
+                  <td>{{ exp.expenseDate | date:'dd MMM yyyy' }}</td>
+                  <td class="text-warning">₹{{ exp.amount | number }}</td>
+                  <td>{{ exp.notes || '-' }}</td>
+                  <td>
+                    <button class="del-sched-btn" (click)="requestDeleteExpense(exp.id)" title="Delete Expense">✕</button>
+                  </td>
+                </tr>
+                <tr *ngIf="!trip()?.expenses?.length">
+                  <td colspan="7" class="empty-cell">No operational expenses recorded yet.</td>
                 </tr>
               </tbody>
             </table>
@@ -364,65 +510,129 @@ import { TripDetail, MemberItem, ResourceItem } from '../../models/models';
         </div>
       </div>
 
-      <!-- Add Traveller Modal -->
+      <!-- Add Traveller Modal (Booking-Style Multi-Passenger Form + Live Balance) -->
       <div class="modal-backdrop" *ngIf="showTravellerModal" (click)="showTravellerModal = false">
-        <div class="modal-content" (click)="$event.stopPropagation()">
+        <div class="modal-content modal-lg" (click)="$event.stopPropagation()">
           <div class="modal-header">
-            <h3>Add Traveller</h3>
+            <h3>Add Traveller(s)</h3>
             <button class="close-x" (click)="showTravellerModal = false">✕</button>
           </div>
-          <div class="modal-body">
-            <div class="form-field">
-              <label>Traveller Name <span class="req">*</span></label>
-              <input type="text" [(ngModel)]="newTravellerName" placeholder="Full name" />
-            </div>
+          <div class="modal-body modal-body-scroll">
             <div class="form-row">
               <div class="form-field">
-                <label>Age *</label>
-                <input type="number" [(ngModel)]="newTravellerAge" min="1" max="120" placeholder="28" />
+                <label>Contact Phone <span class="req">*</span></label>
+                <div class="phone-input-group">
+                  <select class="country-select" [ngModel]="newTravellerCountry" (ngModelChange)="onTravellerCountryChange($event)" aria-label="Country code">
+                    <option *ngFor="let c of countryOptions" [value]="c.code">{{ c.code }} ({{ c.callingCode }})</option>
+                  </select>
+                  <input
+                    type="tel"
+                    inputmode="tel"
+                    [ngModel]="newTravellerContact"
+                    (input)="onTravellerPhoneInput($event)"
+                    placeholder="National phone number"
+                  />
+                </div>
+                <span class="field-error-text" *ngIf="travellerPhoneError">{{ travellerPhoneError }}</span>
               </div>
               <div class="form-field">
-                <label>Gender *</label>
-                <select [(ngModel)]="newTravellerGender">
-                  <option value="Female">Female</option>
-                  <option value="Male">Male</option>
-                  <option value="Non-Binary">Non-Binary</option>
-                  <option value="Other">Other</option>
-                  <option value="Prefer not to say">Prefer not to say</option>
-                </select>
+                <label>Number of Passengers (Avail: {{ trip()?.availableSeats || 0 }})</label>
+                <div class="pax-stepper">
+                  <button type="button" class="btn btn-secondary btn-sm" [disabled]="travellerForms.length <= 1" (click)="setTravellerFormCount(travellerForms.length - 1)">−</button>
+                  <strong style="min-width: 24px; text-align: center;">{{ travellerForms.length }}</strong>
+                  <button type="button" class="btn btn-secondary btn-sm" [disabled]="travellerForms.length >= (trip()?.availableSeats || 1)" (click)="setTravellerFormCount(travellerForms.length + 1)">+</button>
+                </div>
               </div>
             </div>
-            <div class="form-field">
-              <label>Contact Phone</label>
-              <input type="text" [(ngModel)]="newTravellerContact" placeholder="+91 9876543210" />
+
+            <div class="pax-form-stack">
+              <div class="pax-form-card" *ngFor="let p of travellerForms; let i = index; trackBy: trackByIndex">
+                <div class="pax-card-top">
+                  <strong>Passenger {{ i + 1 }}</strong>
+                  <span class="pax-tier-badge" *ngIf="p.dobText.length === 10">{{ calcTierFromDob(p.dobText) }} ({{ calcAgeFromDob(p.dobText) }} yrs)</span>
+                  <button *ngIf="travellerForms.length > 1" type="button" class="btn-link-danger" (click)="removeTravellerForm(i)">Remove</button>
+                </div>
+                <div class="form-row">
+                  <div class="form-field">
+                    <label>Full Name <span class="req">*</span></label>
+                    <input type="text" [(ngModel)]="p.fullName" placeholder="Passenger full name" />
+                  </div>
+                  <div class="form-field">
+                    <label>Date of Birth (DD/MM/YYYY) <span class="req">*</span></label>
+                    <input
+                      type="text"
+                      inputmode="numeric"
+                      maxlength="10"
+                      [ngModel]="p.dobText"
+                      (ngModelChange)="onTravellerDobInput(i, $event)"
+                      (blur)="onTravellerDobBlur(i)"
+                      [class.global-date-invalid]="!!travellerDobErrors[i]"
+                      placeholder="DD/MM/YYYY"
+                    />
+                    <span class="global-date-error" *ngIf="travellerDobErrors[i]">{{ travellerDobErrors[i] }}</span>
+                  </div>
+                </div>
+                <div class="form-field">
+                  <label>Food Preference <span class="req">*</span></label>
+                  <div class="food-pill-row">
+                    <button type="button" class="food-btn" [class.active]="p.foodPreference === 'Veg'" (click)="p.foodPreference = 'Veg'">🥗 Vegetarian</button>
+                    <button type="button" class="food-btn" [class.active]="p.foodPreference === 'Non-Veg'" (click)="p.foodPreference = 'Non-Veg'">🍗 Non-Vegetarian</button>
+                  </div>
+                </div>
+              </div>
             </div>
+
             <div class="form-row">
               <div class="form-field">
-                <label>Pickup Location</label>
-                <input type="text" [(ngModel)]="newTravellerPickup" placeholder="Pickup spot" />
+                <label>Pickup Location (Optional, inside {{ trip()?.origin || 'origin' }})</label>
+                <app-location-autocomplete
+                  [(value)]="newTravellerPickup"
+                  [restrictToOrigin]="trip()?.origin || ''"
+                  [bias]="trip()?.origin || ''"
+                  [showChipOnSelect]="true"
+                  (validChange)="travellerPickupValid = $event"
+                  placeholder="Search pickup inside {{ trip()?.origin || 'origin' }}..."
+                />
               </div>
               <div class="form-field">
-                <label>Drop Location</label>
-                <input type="text" [(ngModel)]="newTravellerDrop" placeholder="Drop spot" />
+                <label>Drop Location (Optional, inside {{ trip()?.origin || 'origin' }})</label>
+                <app-location-autocomplete
+                  [(value)]="newTravellerDrop"
+                  [restrictToOrigin]="trip()?.origin || ''"
+                  [bias]="trip()?.origin || ''"
+                  [showChipOnSelect]="true"
+                  (validChange)="travellerDropValid = $event"
+                  placeholder="Search drop inside {{ trip()?.origin || 'origin' }}..."
+                />
               </div>
             </div>
+
             <div class="form-row">
               <div class="form-field">
                 <label>Paid Amount (₹)</label>
-                <input type="number" [(ngModel)]="newTravellerPaid" />
+                <input type="number" min="0" [(ngModel)]="newTravellerPaid" placeholder="0" />
               </div>
               <div class="form-field">
-                <label>Food Info</label>
-                <select [(ngModel)]="newTravellerFood">
-                  <option value="Non-Veg">Non-Veg</option>
-                  <option value="Veg">Veg</option>
+                <label>Payment Mode</label>
+                <select [(ngModel)]="newTravellerPayMode">
+                  <option value="Online">Online</option>
+                  <option value="UPI">UPI</option>
+                  <option value="Cash">Cash</option>
+                  <option value="BankTransfer">Bank Transfer</option>
+                  <option value="Card">Card</option>
                 </select>
               </div>
+            </div>
+
+            <div class="traveller-balance-box">
+              <div><span>Total Package Amount:</span> <strong>₹{{ calcTravellerBatchTotal() | number }}</strong></div>
+              <div><span>Paid Now:</span> <strong class="text-success">₹{{ (newTravellerPaid || 0) | number }}</strong></div>
+              <div><span>Remaining Balance:</span> <strong class="text-warning">₹{{ calcTravellerBatchBalance() | number }}</strong></div>
             </div>
           </div>
           <div class="modal-footer">
             <button class="btn btn-secondary" (click)="showTravellerModal = false">Cancel</button>
-            <button class="btn btn-primary" (click)="commitTraveller()">Save Traveller</button>
+            <button class="btn btn-primary" (click)="commitTraveller()">Save Traveller(s)</button>
           </div>
         </div>
       </div>
@@ -446,7 +656,13 @@ import { TripDetail, MemberItem, ResourceItem } from '../../models/models';
             </div>
             <div class="form-field">
               <label>Assigned Role on Trip</label>
-              <input type="text" [(ngModel)]="assignedRole" placeholder="e.g. Primary Driver / Trip Guider" />
+              <select [(ngModel)]="assignedRole">
+                <option value="">-- Select Role --</option>
+                <option value="Driver">Driver</option>
+                <option value="Guider">Guider</option>
+                <option value="Staff">Staff</option>
+                <option value="Helper">Helper</option>
+              </select>
             </div>
           </div>
           <div class="modal-footer">
@@ -455,6 +671,148 @@ import { TripDetail, MemberItem, ResourceItem } from '../../models/models';
           </div>
         </div>
       </div>
+
+      <!-- Allocate Resource Modal (Day/Date/Time + Conflict Check) -->
+      <div class="modal-backdrop" *ngIf="showResourceModal" (click)="showResourceModal = false">
+        <div class="modal-content" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <h3>Allocate Resource to Trip</h3>
+            <button class="close-x" (click)="showResourceModal = false">✕</button>
+          </div>
+          <div class="modal-body">
+            <div class="form-field">
+              <label>Select Resource *</label>
+              <select [(ngModel)]="selectedResourceId" (change)="onResourceSelectionChanged()">
+                <option value="">- Select Vehicle / Hotel / Restaurant / Lodge -</option>
+                <option *ngFor="let r of availableResources" [value]="r.id">
+                  {{ r.code }} • {{ r.name }} ({{ r.resourceTypeName }} - {{ r.ownership }})
+                </option>
+              </select>
+            </div>
+
+            <div class="conflict-warning" *ngIf="resourceConflict?.hasConflict">
+              <strong>⚠️ Scheduling Conflict Detected</strong>
+              <p>{{ resourceConflict?.message }}</p>
+            </div>
+
+            <div class="form-row">
+              <div class="form-field">
+                <label>Day Number</label>
+                <input type="number" [(ngModel)]="resourceDayNumber" min="1" />
+              </div>
+              <div class="form-field">
+                <label>Time Slot</label>
+                <input type="time" [(ngModel)]="resourceTimeString" />
+              </div>
+            </div>
+            <div class="form-field">
+              <label>Notes</label>
+              <input type="text" [(ngModel)]="resourceNotes" placeholder="e.g. Pickup at 08:00 AM / 4 Deluxe Rooms" />
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-secondary" (click)="showResourceModal = false">Cancel</button>
+            <button class="btn btn-primary" (click)="commitResourceAssignment()">
+              {{ resourceConflict?.hasConflict ? 'Assign Anyway' : 'Allocate Resource' }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Record Traveller Payment Modal -->
+      <div class="modal-backdrop" *ngIf="showPaymentModal" (click)="showPaymentModal = false">
+        <div class="modal-content" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <h3>Record Payment — {{ selectedTraveller?.travellerName }}</h3>
+            <button class="close-x" (click)="showPaymentModal = false">✕</button>
+          </div>
+          <div class="modal-body">
+            <p class="modal-info">Remaining Balance: <strong>₹{{ selectedTraveller?.balanceAmount | number }}</strong></p>
+            <div class="form-row">
+              <div class="form-field">
+                <label>Amount (₹) *</label>
+                <input type="number" [(ngModel)]="paymentAmount" min="1" />
+              </div>
+              <div class="form-field">
+                <label>Payment Mode</label>
+                <select [(ngModel)]="paymentMode">
+                  <option value="UPI">UPI</option>
+                  <option value="Cash">Cash</option>
+                  <option value="Online">Online</option>
+                  <option value="BankTransfer">Bank Transfer</option>
+                  <option value="Card">Card</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-field">
+              <label>Notes</label>
+              <input type="text" [(ngModel)]="paymentNotes" placeholder="Installment / reference note" />
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-secondary" (click)="showPaymentModal = false">Cancel</button>
+            <button class="btn btn-primary" (click)="commitTravellerPayment()">Save Payment</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Record Operational Expense Modal -->
+      <div class="modal-backdrop" *ngIf="showExpenseModal" (click)="showExpenseModal = false">
+        <div class="modal-content" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <h3>Record Operational Expense</h3>
+            <button class="close-x" (click)="showExpenseModal = false">✕</button>
+          </div>
+          <div class="modal-body">
+            <div class="form-row">
+              <div class="form-field">
+                <label>Category</label>
+                <select [(ngModel)]="expenseCategory">
+                  <option value="Vehicle">Vehicle</option>
+                  <option value="Hotel">Hotel</option>
+                  <option value="Food">Food</option>
+                  <option value="Driver">Driver</option>
+                  <option value="Guide">Guide</option>
+                  <option value="Partner">Partner</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label>Amount (₹) *</label>
+                <input type="number" [(ngModel)]="expenseAmount" min="1" />
+              </div>
+            </div>
+            <div class="form-field">
+              <label>Expense Title *</label>
+              <input type="text" [(ngModel)]="expenseTitle" placeholder="e.g. Tempo Traveller Fuel & Toll" />
+            </div>
+            <div class="form-field">
+              <label>Vendor / Payee</label>
+              <input type="text" [(ngModel)]="expenseVendor" placeholder="e.g. Sai Traders" />
+            </div>
+            <div class="form-field">
+              <label>Notes</label>
+              <input type="text" [(ngModel)]="expenseNotes" placeholder="Receipt / invoice note" />
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-secondary" (click)="showExpenseModal = false">Cancel</button>
+            <button class="btn btn-primary" (click)="commitExpense()">Record Expense</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Reusable Confirmation Dialog -->
+      <app-confirm-dialog
+        [open]="confirmState.open"
+        [title]="confirmState.title"
+        [message]="confirmState.message"
+        [confirmLabel]="confirmState.confirmLabel"
+        [cancelLabel]="confirmState.cancelLabel"
+        [variant]="confirmState.variant"
+        (confirm)="handleConfirm()"
+        (cancel)="confirmState.open = false"
+      ></app-confirm-dialog>
     </div>
 
     <ng-template #loadingTpl>
@@ -475,6 +833,24 @@ import { TripDetail, MemberItem, ResourceItem } from '../../models/models';
       align-items: center;
       justify-content: space-between;
       margin-bottom: 24px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+
+    .start-hint-pill {
+      font-size: 0.78rem;
+      color: #fbbf24;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-weight: 500;
     }
 
     .header-left {
@@ -813,6 +1189,23 @@ import { TripDetail, MemberItem, ResourceItem } from '../../models/models';
       color: #fff;
     }
 
+    .modal-lg { max-width: 660px; width: 100%; }
+    .modal-body-scroll { max-height: 70vh; overflow-y: auto; }
+    .pax-stepper { display: flex; align-items: center; gap: 10px; padding-top: 4px; }
+    .pax-form-stack { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; }
+    .pax-form-card { background: #12121a; border: 1px solid #262638; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .pax-card-top { display: flex; align-items: center; justify-content: space-between; font-size: 0.84rem; color: #fff; }
+    .pax-tier-badge { font-size: 0.74rem; color: #34d399; background: rgba(16,185,129,0.12); padding: 2px 8px; border-radius: 999px; }
+    .btn-link-danger { background: transparent; border: none; color: #f87171; font-size: 0.76rem; cursor: pointer; }
+    .food-pill-row { display: flex; gap: 8px; }
+    .food-btn { flex: 1; padding: 8px; border-radius: 8px; border: 1px solid #2c2c3f; background: #191924; color: #cbd5e1; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+    .food-btn.active { border-color: #ff4500; background: rgba(255,69,0,0.15); color: #fff; }
+    .traveller-balance-box { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 12px 14px; background: #12121a; border: 1px solid #28283a; border-radius: 10px; margin-top: 10px; font-size: 0.84rem; color: #cbd5e1; }
+    .phone-input-group { display: flex; align-items: center; gap: 6px; }
+    .country-select { width: 100px; flex-shrink: 0; background: #12121a; border: 1px solid #28283a; border-radius: 6px; padding: 8px 6px; color: #fff; font-size: 0.8rem; }
+    .calling-code-pill { background: #1e1e2b; border: 1px solid #28283a; border-radius: 6px; padding: 8px 8px; color: #cbd5e1; font-size: 0.8rem; font-weight: 700; flex-shrink: 0; }
+    .field-error-text { color: #f87171; font-size: 0.75rem; margin-top: 4px; display: block; }
+
     .figma-table {
       width: 100%;
       border-collapse: collapse;
@@ -832,6 +1225,16 @@ import { TripDetail, MemberItem, ResourceItem } from '../../models/models';
       padding: 13px 14px;
       border-bottom: 1px solid #1c1c28;
       color: #d8d8e6;
+    }
+
+    .loc-truncate {
+      display: inline-block;
+      max-width: 155px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      vertical-align: bottom;
+      cursor: default;
     }
 
     .role-pill, .type-pill {
@@ -855,8 +1258,44 @@ import { TripDetail, MemberItem, ResourceItem } from '../../models/models';
       border: 1px solid #2d2d42;
       border-radius: var(--radius-md);
       width: 480px;
+      max-width: 94vw;
       padding: 24px;
       box-shadow: 0 10px 40px rgba(0,0,0,0.8);
+    }
+
+    .modal-content.modal-lg {
+      width: 720px;
+      max-width: 94vw;
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .form-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .form-field label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #cbd5e1;
+    }
+
+    .modal-body-scroll {
+      max-height: 70vh;
+      overflow-y: auto;
+      padding-right: 6px;
+    }
+
+    @media (max-width: 680px) {
+      .form-row {
+        grid-template-columns: 1fr;
+      }
     }
 
     .modal-header {
@@ -901,6 +1340,20 @@ import { TripDetail, MemberItem, ResourceItem } from '../../models/models';
       text-align: center;
       color: var(--text-muted);
     }
+
+    .btn-success { background: #10b981; color: #fff; }
+    .btn-success:hover { background: #059669; }
+    .btn-outline-danger { background: transparent; border: 1px solid #ef4444; color: #ef4444; }
+    .btn-outline-danger:hover { background: rgba(239, 68, 68, 0.12); }
+    .btn-xs { padding: 4px 10px; font-size: 0.72rem; border-radius: 5px; }
+    .row-actions { display: flex; align-items: center; gap: 8px; }
+    .sub-text { display: block; font-size: 0.72rem; color: var(--text-muted); }
+    .capacity-pill { font-size: 0.78rem; font-weight: 600; color: #10b981; background: rgba(16, 185, 129, 0.12); padding: 4px 10px; border-radius: 12px; }
+    .conflict-warning { background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: #fbbf24; padding: 10px 12px; border-radius: 6px; font-size: 0.8rem; }
+    .conflict-warning p { margin: 4px 0 0; }
+    .badge-pending { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+    .badge-confirmed { background: rgba(16, 185, 129, 0.16); color: #34d399; }
+    .badge-rejected { background: rgba(239, 68, 68, 0.16); color: #f87171; }
   `]
 })
 export class TripDetailsComponent implements OnInit {
@@ -908,6 +1361,7 @@ export class TripDetailsComponent implements OnInit {
   private toast = inject(ToastService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
+  private cdr = inject(ChangeDetectorRef);
 
   trip = signal<TripDetail | null>(null);
   activeTab = 'team';
@@ -936,6 +1390,45 @@ export class TripDetailsComponent implements OnInit {
   // Assign Resource Modal
   showResourceModal = false;
   availableResources: ResourceItem[] = [];
+  selectedResourceId = '';
+  resourceDayNumber = 1;
+  resourceTimeString = '09:00';
+  resourceNotes = '';
+  resourceConflict: ResourceConflict | null = null;
+
+  // Record Traveller Payment Modal
+  showPaymentModal = false;
+  selectedTraveller: TripTraveller | null = null;
+  paymentAmount = 0;
+  paymentMode = 'UPI';
+  paymentNotes = '';
+
+  // Record Expense Modal
+  showExpenseModal = false;
+  expenseCategory = 'Vehicle';
+  expenseTitle = '';
+  expenseAmount = 0;
+  expenseVendor = '';
+  expenseNotes = '';
+
+  // Reusable Confirm Dialog
+  confirmState: {
+    open: boolean;
+    title: string;
+    message: string;
+    confirmLabel: string;
+    cancelLabel: string;
+    variant: 'danger' | 'warning' | 'primary';
+    action: (() => void) | null;
+  } = {
+    open: false,
+    title: '',
+    message: '',
+    confirmLabel: 'Confirm',
+    cancelLabel: 'Cancel',
+    variant: 'danger',
+    action: null
+  };
 
   ngOnInit() {
     this.route.params.subscribe(params => {
@@ -958,8 +1451,7 @@ export class TripDetailsComponent implements OnInit {
     const t = this.trip();
     if (!t) return 0;
     if (t.status === 'Completed') return 100;
-    if (t.status === 'Active') return 60;
-    if (t.status === 'Upcoming') return 20;
+    if (t.status === 'Active') return 50;
     return 0;
   }
 
@@ -967,9 +1459,49 @@ export class TripDetailsComponent implements OnInit {
     this.showFinancials = !this.showFinancials;
   }
 
+  resolveAssetUrl(url?: string): string {
+    return this.api.resolveAssetUrl(url);
+  }
+
+  canStartTrip(): boolean {
+    const startStr = this.trip()?.startDateTime;
+    if (!startStr) return false;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const startDay = new Date(startStr);
+    startDay.setHours(0, 0, 0, 0);
+    return today.getTime() >= startDay.getTime();
+  }
+
+  startTripDisabledHint(): string {
+    const startStr = this.trip()?.startDateTime;
+    if (!startStr) return 'Start date not set.';
+    const formatted = new Date(startStr).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    return `Trip can be started on ${formatted}.`;
+  }
+
+  requestCloneTrip() {
+    const t = this.trip();
+    if (!t) return;
+    this.openConfirm(
+      'Clone Trip',
+      `Create a new Draft trip from "${t.name}"? Itinerary, pricing, and configuration will be copied without historical travellers, bookings, payments, or expenses.`,
+      'Clone Trip',
+      'primary',
+      () => {
+        this.api.cloneTrip(t.id).subscribe({
+          next: cloned => {
+            this.toast.success(`Cloned into new draft: ${cloned.name}`);
+            this.router.navigate(['/trips', cloned.id]);
+          }
+        });
+      }
+    );
+  }
+
   editTrip() {
     const t = this.trip();
-    if (t) {
+    if (t && t.status !== 'Completed') {
       this.router.navigate(['/trips', t.id, 'edit']);
     }
   }
@@ -1019,61 +1551,315 @@ export class TripDetailsComponent implements OnInit {
     });
   }
 
+  countryOptions = COUNTRY_PHONE_OPTIONS;
+  newTravellerCountry: CountryCode = 'IN';
+  travellerPhoneError = '';
+  newTravellerPayMode = 'Online';
+  travellerForms: { fullName: string; dobText: string; foodPreference: 'Veg' | 'Non-Veg' }[] = [
+    { fullName: '', dobText: '', foodPreference: 'Non-Veg' }
+  ];
+
+  trackByIndex(index: number): number {
+    return index;
+  }
+
+  travellerCallingPrefix(): string {
+    return getCountryCallingPrefix(this.newTravellerCountry);
+  }
+
+  onTravellerCountryChange(country: CountryCode) {
+    this.newTravellerCountry = country;
+    const res = processPhoneInput(this.newTravellerContact, this.newTravellerCountry);
+    this.newTravellerContact = res.national;
+    this.travellerPhoneError = (this.newTravellerContact && !res.valid && res.error) ? res.error : '';
+  }
+
+  onTravellerPhoneInput(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const res = processPhoneInput(input?.value || '', this.newTravellerCountry);
+    if (input && input.value !== res.national) {
+      input.value = res.national;
+    }
+    this.newTravellerContact = res.national;
+    this.travellerPhoneError = (res.national && !res.valid && res.error) ? res.error : '';
+  }
+
+  travellerDobErrors: string[] = [];
+  travellerPickupValid = true;
+  travellerDropValid = true;
+
+  formatDobInput(raw: string): string {
+    return formatDobSlashInput(raw);
+  }
+
+  onTravellerDobInput(index: number, raw: string) {
+    const formatted = formatDobSlashInput(raw);
+    this.travellerForms[index].dobText = formatted;
+    if (formatted.length === 10) {
+      this.travellerDobErrors[index] =
+        validateDateValue(formatted, { required: true, notInFuture: true, label: 'Date of Birth' }) || '';
+    } else {
+      this.travellerDobErrors[index] = '';
+    }
+  }
+
+  onTravellerDobBlur(index: number) {
+    const val = this.travellerForms[index]?.dobText || '';
+    if (!val.trim()) return;
+    this.travellerDobErrors[index] =
+      validateDateValue(val, { required: true, notInFuture: true, label: 'Date of Birth' }) || '';
+  }
+
+  private parseDobIso(dobText: string): string | null {
+    const parsed = parseStrictDateOnly(dobText);
+    if (!parsed || parsed.year < 1900 || parsed.iso > todayLocalIso()) return null;
+    return parsed.iso;
+  }
+
+  calcAgeFromDob(dobText: string): number {
+    const iso = this.parseDobIso(dobText);
+    return iso ? calculateAgeFromIso(iso) : 28;
+  }
+
+  calcTierFromDob(dobText: string): 'Adult' | 'Child' {
+    return this.calcAgeFromDob(dobText) < 12 ? 'Child' : 'Adult';
+  }
+
+  setTravellerFormCount(count: number) {
+    const maxSeats = Math.max(1, this.trip()?.availableSeats || 1);
+    const clamped = Math.min(maxSeats, Math.max(1, count));
+    while (this.travellerForms.length < clamped) {
+      this.travellerForms.push({ fullName: '', dobText: '', foodPreference: 'Non-Veg' });
+    }
+    while (this.travellerForms.length > clamped) {
+      this.travellerForms.pop();
+    }
+  }
+
+  removeTravellerForm(index: number) {
+    if (this.travellerForms.length <= 1) return;
+    this.travellerForms.splice(index, 1);
+  }
+
+  calcTravellerBatchTotal(): number {
+    const t = this.trip();
+    if (!t) return 0;
+    return this.travellerForms.reduce((sum, p) => {
+      const tier = this.calcTierFromDob(p.dobText);
+      return sum + (tier === 'Child' ? (t.childPrice || 0) : (t.adultPrice || 0));
+    }, 0);
+  }
+
+  calcTravellerBatchBalance(): number {
+    return Math.max(0, this.calcTravellerBatchTotal() - (Number(this.newTravellerPaid) || 0));
+  }
+
   openAddTravellerModal() {
-    this.newTravellerName = '';
-    this.newTravellerAge = 28;
-    this.newTravellerGender = 'Female';
+    this.travellerForms = [{ fullName: '', dobText: '', foodPreference: 'Non-Veg' }];
+    this.newTravellerCountry = 'IN';
     this.newTravellerContact = '';
+    this.travellerPhoneError = '';
+    const tripOrigin = this.trip()?.origin || '';
+    const originCity = extractOriginCity(tripOrigin);
+    if (!this.travellerPickupValid || (this.newTravellerPickup.trim() && !isPlaceInsideOrigin(this.newTravellerPickup, tripOrigin))) {
+      this.toast.error(`Pickup Location must be inside ${originCity || 'the trip origin'}. Outside locations are not allowed.`);
+      return;
+    }
+    if (!this.travellerDropValid || (this.newTravellerDrop.trim() && !isPlaceInsideOrigin(this.newTravellerDrop, tripOrigin))) {
+      this.toast.error(`Drop Location must be inside ${originCity || 'the trip origin'}. Outside locations are not allowed.`);
+      return;
+    }
     this.newTravellerPickup = '';
     this.newTravellerDrop = '';
-    this.newTravellerPaid = this.trip()?.adultPrice || 0;
+    this.newTravellerPaid = 0;
+    this.newTravellerPayMode = 'Online';
     this.showTravellerModal = true;
   }
 
   commitTraveller() {
     const t = this.trip();
-    if (!t || !this.newTravellerName.trim()) {
-      this.toast.error('Traveller Name is required.');
+    if (!t) return;
+    const phoneCheck = processPhoneInput(this.newTravellerContact, this.newTravellerCountry);
+    if (!phoneCheck.valid) {
+      this.travellerPhoneError = phoneCheck.error || 'Enter a valid phone number.';
+      this.toast.error(this.travellerPhoneError);
+      return;
+    }
+    this.travellerPhoneError = '';
+    const tripOrigin = this.trip()?.origin || '';
+    const originCity = extractOriginCity(tripOrigin);
+    if (!this.travellerPickupValid || (this.newTravellerPickup.trim() && !isPlaceInsideOrigin(this.newTravellerPickup, tripOrigin))) {
+      this.toast.error(`Pickup Location must be inside ${originCity || 'the trip origin'}. Outside locations are not allowed.`);
+      return;
+    }
+    if (!this.travellerDropValid || (this.newTravellerDrop.trim() && !isPlaceInsideOrigin(this.newTravellerDrop, tripOrigin))) {
+      this.toast.error(`Drop Location must be inside ${originCity || 'the trip origin'}. Outside locations are not allowed.`);
       return;
     }
 
-    const payload = {
-      travellerName: this.newTravellerName.trim(),
-      age: Number(this.newTravellerAge) || 28,
-      gender: this.newTravellerGender || 'Female',
-      contact: this.newTravellerContact.trim(),
-      type: 'Main',
-      pickupLocation: this.newTravellerPickup.trim(),
-      dropLocation: this.newTravellerDrop.trim(),
-      paymentStatus: 'Paid',
-      paidAmount: Number(this.newTravellerPaid) || 0,
-      balanceAmount: 0,
-      foodInfo: this.newTravellerFood
-    };
+    const prepared: { fullName: string; dobIso: string; age: number; tier: 'Adult' | 'Child'; food: string; unitPrice: number }[] = [];
+    for (let i = 0; i < this.travellerForms.length; i++) {
+      const p = this.travellerForms[i];
+      if (!p.fullName.trim()) {
+        this.toast.error(`Full Name is required for Passenger ${i + 1}.`);
+        return;
+      }
+      const dobErr = validateDateValue(p.dobText, { required: true, notInFuture: true, label: 'Date of Birth' });
+      const dobIso = this.parseDobIso(p.dobText);
+      if (dobErr || !dobIso) {
+        this.travellerDobErrors[i] = dobErr || 'Enter a valid Date of Birth (DD/MM/YYYY, not in the future).';
+        this.toast.error(`Passenger ${i + 1}: ${this.travellerDobErrors[i]}`);
+        setTimeout(() => {
+          const el = document.querySelector<HTMLElement>('.global-date-invalid');
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.focus();
+          }
+        });
+        return;
+      }
+      this.travellerDobErrors[i] = '';
+      const age = this.calcAgeFromDob(p.dobText);
+      const tier = age < 12 ? 'Child' : 'Adult';
+      const unitPrice = tier === 'Child' ? (t.childPrice || 0) : (t.adultPrice || 0);
+      prepared.push({ fullName: p.fullName.trim(), dobIso, age, tier, food: p.foodPreference, unitPrice });
+    }
 
-    this.api.addTraveller(t.id, payload).subscribe({
-      next: () => {
-        this.toast.success('Traveller added to trip successfully.');
-        this.showTravellerModal = false;
+    let remainingPaid = Math.max(0, Number(this.newTravellerPaid) || 0);
+    let completed = 0;
+    const totalToCreate = prepared.length;
+
+    prepared.forEach((item, idx) => {
+      const allocPaid = Math.min(item.unitPrice, remainingPaid);
+      remainingPaid = Math.max(0, remainingPaid - allocPaid);
+
+      this.api.addTraveller(t.id, {
+        travellerName: item.fullName,
+        dateOfBirth: new Date(item.dobIso).toISOString(),
+        age: item.age,
+        gender: 'Unspecified',
+        contact: phoneCheck.e164,
+        type: idx === 0 ? 'Main' : 'Sub',
+        pickupLocation: this.newTravellerPickup.trim(),
+        dropLocation: this.newTravellerDrop.trim(),
+        pricingTier: item.tier,
+        paidAmount: allocPaid,
+        paymentMode: this.newTravellerPayMode,
+        foodInfo: item.food
+      }).subscribe({
+        next: () => {
+          completed++;
+          if (completed === totalToCreate) {
+            this.toast.success(`${totalToCreate} traveller(s) added successfully.`);
+            this.showTravellerModal = false;
+            this.cdr.markForCheck();
+            this.loadTrip(t.id);
+          }
+        },
+        error: (err) => {
+          this.toast.error(err.error?.message || 'Failed to add traveller.');
+        }
+      });
+    });
+  }
+
+  requestDeleteTraveller(travellerId: string) {
+    const t = this.trip();
+    if (!t) return;
+    this.openConfirm(
+      'Remove Traveller',
+      'Are you sure you want to remove this traveller from the trip?',
+      'Remove',
+      'danger',
+      () => {
+        this.api.deleteTraveller(t.id, travellerId).subscribe({
+          next: () => {
+            this.toast.success('Traveller removed.');
+            this.loadTrip(t.id);
+          }
+        });
+      }
+    );
+  }
+
+  travellerBreakdown(): string {
+    const list = this.trip()?.travellers || [];
+    const adultsM = list.filter(x => x.pricingTier !== 'Child' && x.gender === 'Male').length;
+    const adultsF = list.filter(x => x.pricingTier !== 'Child' && x.gender === 'Female').length;
+    const children = list.filter(x => x.pricingTier === 'Child').length;
+    return `M ${adultsM} / F ${adultsF} / C ${children}`;
+  }
+
+  pendingBookingCount(): number {
+    return (this.trip()?.bookingRequests || []).filter(b => b.status === 'Pending').length;
+  }
+
+  confirmBooking(bookingId: string) {
+    const t = this.trip();
+    if (!t) return;
+    this.api.confirmBookingRequest(t.id, bookingId).subscribe({
+      next: res => {
+        this.toast.success(res.message || 'Booking confirmed!');
         this.loadTrip(t.id);
-      },
-      error: (err) => {
-        this.toast.error(err.error?.message || 'Failed to add traveller.');
       }
     });
   }
 
-  deleteTraveller(travellerId: string) {
+  rejectBooking(bookingId: string) {
     const t = this.trip();
     if (!t) return;
-    if (confirm('Are you sure you want to remove this traveller?')) {
-      this.api.deleteTraveller(t.id, travellerId).subscribe({
-        next: () => {
-          this.toast.success('Traveller removed.');
-          this.loadTrip(t.id);
-        }
-      });
+    this.api.rejectBookingRequest(t.id, bookingId).subscribe({
+      next: () => {
+        this.toast.success('Booking request rejected.');
+        this.loadTrip(t.id);
+      }
+    });
+  }
+
+  requestStatusChange(targetStatus: string, title: string, message: string) {
+    const t = this.trip();
+    if (!t) return;
+    this.openConfirm(
+      title,
+      message,
+      title,
+      targetStatus === 'Canceled' ? 'danger' : 'primary',
+      () => {
+        this.api.updateTripStatus(t.id, targetStatus).subscribe({
+          next: () => {
+            this.toast.success(`Trip marked as ${targetStatus}.`);
+            this.loadTrip(t.id);
+          }
+        });
+      }
+    );
+  }
+
+  openRecordPaymentModal(tr: TripTraveller) {
+    this.selectedTraveller = tr;
+    this.paymentAmount = tr.balanceAmount || 0;
+    this.paymentMode = 'UPI';
+    this.paymentNotes = '';
+    this.showPaymentModal = true;
+  }
+
+  commitTravellerPayment() {
+    const t = this.trip();
+    if (!t || !this.selectedTraveller?.id || this.paymentAmount <= 0) {
+      this.toast.error('Please enter a valid payment amount.');
+      return;
     }
+    this.api.recordTravellerPayment(t.id, this.selectedTraveller.id, {
+      amount: Number(this.paymentAmount),
+      paymentMode: this.paymentMode,
+      notes: this.paymentNotes.trim() || undefined
+    }).subscribe({
+      next: () => {
+        this.toast.success('Traveller payment recorded.');
+        this.showPaymentModal = false;
+        this.loadTrip(t.id);
+      }
+    });
   }
 
   openAssignTeamModal() {
@@ -1085,6 +1871,10 @@ export class TripDetailsComponent implements OnInit {
     const t = this.trip();
     if (!t || !this.selectedMemberId) {
       this.toast.error('Please select a team member.');
+      return;
+    }
+    if (!this.assignedRole) {
+      this.toast.error('Please select a role for this team member.');
       return;
     }
 
@@ -1102,11 +1892,125 @@ export class TripDetailsComponent implements OnInit {
     });
   }
 
+  requestUnassignTeam(assignmentId: string) {
+    const t = this.trip();
+    if (!t) return;
+    this.openConfirm('Unassign Member', 'Remove this team member from the trip?', 'Unassign', 'danger', () => {
+      this.api.unassignTeamMember(t.id, assignmentId).subscribe({
+        next: () => {
+          this.toast.success('Team member unassigned.');
+          this.loadTrip(t.id);
+        }
+      });
+    });
+  }
+
   openAssignResourceModal() {
-    this.api.getResources({ status: 'Available' }).subscribe(res => {
+    this.selectedResourceId = '';
+    this.resourceDayNumber = 1;
+    this.resourceTimeString = '09:00';
+    this.resourceNotes = '';
+    this.resourceConflict = null;
+    this.api.getResources({ pageSize: 100 }).subscribe(res => {
       this.availableResources = res.items;
       this.showResourceModal = true;
     });
+  }
+
+  onResourceSelectionChanged() {
+    const t = this.trip();
+    this.resourceConflict = null;
+    if (!t || !this.selectedResourceId) return;
+    this.api.checkResourceConflict(t.id, this.selectedResourceId).subscribe({
+      next: res => this.resourceConflict = res
+    });
+  }
+
+  commitResourceAssignment() {
+    const t = this.trip();
+    if (!t || !this.selectedResourceId) {
+      this.toast.error('Please select a resource.');
+      return;
+    }
+    this.api.assignResource(t.id, {
+      resourceId: this.selectedResourceId,
+      dayNumber: Number(this.resourceDayNumber) || 1,
+      timeString: this.resourceTimeString || null,
+      notes: this.resourceNotes.trim() || null
+    }).subscribe({
+      next: () => {
+        this.toast.success('Resource allocated to trip.');
+        this.showResourceModal = false;
+        this.loadTrip(t.id);
+      }
+    });
+  }
+
+  requestUnassignResource(assignmentId: string) {
+    const t = this.trip();
+    if (!t) return;
+    this.openConfirm('Remove Resource', 'Remove this resource allocation from the trip?', 'Remove', 'danger', () => {
+      this.api.unassignResource(t.id, assignmentId).subscribe({
+        next: () => {
+          this.toast.success('Resource allocation removed.');
+          this.loadTrip(t.id);
+        }
+      });
+    });
+  }
+
+  openAddExpenseModal() {
+    this.expenseCategory = 'Vehicle';
+    this.expenseTitle = '';
+    this.expenseAmount = 0;
+    this.expenseVendor = '';
+    this.expenseNotes = '';
+    this.showExpenseModal = true;
+  }
+
+  commitExpense() {
+    const t = this.trip();
+    if (!t || !this.expenseTitle.trim() || this.expenseAmount <= 0) {
+      this.toast.error('Expense title and positive amount are required.');
+      return;
+    }
+    this.api.addTripExpense(t.id, {
+      category: this.expenseCategory,
+      title: this.expenseTitle.trim(),
+      amount: Number(this.expenseAmount),
+      vendorOrPayee: this.expenseVendor.trim() || null,
+      notes: this.expenseNotes.trim() || null
+    }).subscribe({
+      next: () => {
+        this.toast.success('Expense recorded.');
+        this.showExpenseModal = false;
+        this.loadTrip(t.id);
+      }
+    });
+  }
+
+  requestDeleteExpense(expenseId: string) {
+    const t = this.trip();
+    if (!t) return;
+    this.openConfirm('Delete Expense', 'Are you sure you want to delete this expense record?', 'Delete', 'danger', () => {
+      this.api.deleteTripExpense(t.id, expenseId).subscribe({
+        next: () => {
+          this.toast.success('Expense deleted.');
+          this.loadTrip(t.id);
+        }
+      });
+    });
+  }
+
+  private openConfirm(title: string, message: string, confirmLabel: string, variant: 'danger' | 'warning' | 'primary', action: () => void) {
+    this.confirmState = { open: true, title, message, confirmLabel, cancelLabel: 'Cancel', variant, action };
+  }
+
+  handleConfirm() {
+    const fn = this.confirmState.action;
+    this.confirmState.open = false;
+    this.confirmState.action = null;
+    if (fn) fn();
   }
 }
 

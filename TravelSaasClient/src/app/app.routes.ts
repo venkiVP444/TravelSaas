@@ -10,6 +10,7 @@ import { TeamMembersComponent } from './components/team-members/team-members.com
 import { MemberDetailsComponent } from './components/member-details/member-details.component';
 import { PublicTripComponent } from './components/public-trip/public-trip.component';
 import { SettingsComponent } from './components/settings/settings.component';
+import { PaymentsComponent } from './components/payments/payments.component';
 
 export const routes: Routes = [
   { path: 'login', component: LoginComponent },
@@ -22,6 +23,7 @@ export const routes: Routes = [
   { path: 'resources', component: OwnPartnersComponent, canActivate: [authGuard] },
   { path: 'team', component: TeamMembersComponent, canActivate: [authGuard] },
   { path: 'team/:id', component: MemberDetailsComponent, canActivate: [authGuard] },
+  { path: 'payments', component: PaymentsComponent, canActivate: [authGuard] },
   { path: 'public/trips/:slug', component: PublicTripComponent },
   { path: 'trips/public/:slug', component: PublicTripComponent },
   { path: 'settings', component: SettingsComponent, canActivate: [authGuard] },

@@ -7,7 +7,10 @@ public record DashboardStatsDto(
     int TotalTravellers,
     int ActiveResources,
     int TotalTeamMembers,
-    List<RecentActivityDto> RecentActivities
+    List<RecentActivityDto> RecentActivities,
+    int ActiveTrips = 0,
+    int PendingBookingRequests = 0,
+    decimal OutstandingTravellerBalances = 0
 );
 
 public record RecentActivityDto(

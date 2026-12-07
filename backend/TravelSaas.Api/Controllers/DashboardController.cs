@@ -37,6 +37,12 @@ public class DashboardController : ControllerBase
         var activeResources = await _context.Resources.CountAsync(r => r.Status == ResourceStatus.InTrip || r.Status == ResourceStatus.Available);
         var totalTeamMembers = await _context.Members.CountAsync();
 
+        var activeTrips = await _context.Trips.CountAsync(t => t.Status == TripStatus.Active);
+        var pendingBookings = await _context.BookingRequests.CountAsync(b => b.Status == BookingRequestStatus.Pending);
+        var outstandingBalances = await _context.TripMembers
+            .Where(m => m.BookingStatus != "Cancelled")
+            .SumAsync(m => m.BalanceAmount);
+
         var recentLogs = await _context.ActivityLogs
             .OrderByDescending(l => l.Timestamp)
             .Take(10)
@@ -50,7 +56,10 @@ public class DashboardController : ControllerBase
             totalTravellers,
             activeResources,
             totalTeamMembers,
-            recentLogs
+            recentLogs,
+            activeTrips,
+            pendingBookings,
+            outstandingBalances
         ));
     }
 }

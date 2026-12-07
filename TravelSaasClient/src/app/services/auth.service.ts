@@ -32,7 +32,29 @@ export class AuthService {
   }
 
   isAuthenticated(): boolean {
-    return !!this.getToken();
+    const token = this.getToken();
+    if (!token) {
+      return false;
+    }
+
+    try {
+      const payloadSegment = token.split('.')[1];
+      if (!payloadSegment) {
+        return false;
+      }
+
+      const base64 = payloadSegment.replace(/-/g, '+').replace(/_/g, '/');
+      const payload = JSON.parse(atob(base64));
+      const expiresAtSeconds = Number(payload.exp);
+
+      if (!Number.isFinite(expiresAtSeconds)) {
+        return false;
+      }
+
+      return expiresAtSeconds * 1000 > Date.now();
+    } catch {
+      return false;
+    }
   }
 
   login(credentials: { email: string; password: string }): Observable<LoginResponse> {
@@ -66,6 +88,13 @@ export class AuthService {
 
   setTenant(tenant: Tenant) {
     this.switchTenant(tenant);
+  }
+
+  changePassword(payload: { currentPassword: string; newPassword: string }): Observable<{ message: string }> {
+    const token = this.getToken();
+    return this.http.post<{ message: string }>(`${this.authUrl}/change-password`, payload, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
   }
 
   logout() {

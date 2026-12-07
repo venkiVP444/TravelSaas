@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1844.984208333333 616.547" width="1844.984208333333" height="616.547" style="--bg:#18181B;--fg:#F4F4F5;--line:#71717A;--muted:#A1A1AA;--surface:#27272A;--border:#3F3F46;background:var(--bg)">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap');
+  text { font-family: 'Inter', system-ui, sans-serif; }
+  svg {
+    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */
+    --_text:          var(--fg);
+    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));
+    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));
+    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));
+    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));
+    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));
+    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));
+    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));
+    --_group-fill:    var(--bg);
+    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));
+    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));
+    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));
+  }
+</style>
+<defs>
+  <marker id="arrowhead" markerWidth="8" markerHeight="5" refX="7" refY="2.5" orient="auto">
+    <polygon points="0 0, 8 2.5, 0 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+  <marker id="arrowhead-start" markerWidth="8" markerHeight="5" refX="1" refY="2.5" orient="auto-start-reverse">
+    <polygon points="8 0, 0 2.5, 8 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+</defs>
+<polyline class="edge" data-from="OPEN" data-to="HEADER" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="689.7012083333333,76.9 689.7012083333333,94.9 247.90616666666656,94.9 247.90616666666656,112.90000000000002" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="OPEN" data-to="LEFT" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="689.7012083333333,76.9 689.7012083333333,94.9 751.7116666666666,94.9 751.7116666666666,112.90000000000002" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="OPEN" data-to="RIGHT" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="689.7012083333333,76.9 689.7012083333333,94.9 1292.9376666666667,94.9 1292.9376666666667,112.90000000000002" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="RIGHT" data-to="TABS" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="1292.9376666666667,149.8 1292.9376666666667,185.80000000000004" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="TABS" data-to="TRAV" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="1292.9376666666667,338.447 1292.9376666666667,356.447 827.1567083333334,356.447 827.1567083333334,374.447" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="TABS" data-to="TEAM" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="1292.9376666666667,338.447 1292.9376666666667,356.447 1230.927208333333,356.447 1230.927208333333,374.447" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="TABS" data-to="RES" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="1292.9376666666667,338.447 1292.9376666666667,356.447 1624.3237083333331,356.447 1624.3237083333331,374.447" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="HEADER" data-to="PUB_MODAL" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Publish / Share" points="184.72199999999998,149.8 184.72199999999998,266.1" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="HEADER" data-to="EDIT_TRIP" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Edit" points="311.0903333333332,149.8 311.0903333333332,197.8 447.7024999999999,197.8 447.7025,266.1" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="TEAM" data-to="MEM_DETAIL" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="View Member" points="1230.9272083333333,411.347 1230.9272083333333,539.647" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<g class="edge-label" data-from="HEADER" data-to="PUB_MODAL" data-label="Publish / Share">
+  <rect x="139.72199999999998" y="180.80000000000004" width="89.524" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="184.48399999999998" y="195.95000000000005" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Publish / Share</text>
+</g>
+<g class="edge-label" data-from="HEADER" data-to="EDIT_TRIP" data-label="Edit">
+  <rect x="429.7024999999999" y="204.8" width="35.47" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="447.4374999999999" y="219.95000000000002" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Edit</text>
+</g>
+<g class="edge-label" data-from="TEAM" data-to="MEM_DETAIL" data-label="View Member">
+  <rect x="1190.4272083333333" y="466.3470000000001" width="80.61400000000002" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="1230.7342083333333" y="481.49700000000007" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">View Member</text>
+</g>
+<g class="node" data-id="OPEN" data-label="Open /trips/:id" data-shape="stadium">
+  <rect x="628.3417083333333" y="40" width="122.71900000000001" height="36.900000000000006" rx="18.450000000000003" ry="18.450000000000003" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="689.7012083333333" y="58.45" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Open /trips/:id</text>
+</g>
+<g class="node" data-id="HEADER" data-label="Header: Back, Publish/Share Link, Edit Trip, + Create Trip" data-shape="rectangle">
+  <rect x="58.35366666666664" y="112.90000000000002" width="379.10499999999985" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="247.90616666666656" y="131.35000000000002" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Header: Back, Publish/Share Link, Edit Trip, + Create Trip</text>
+</g>
+<g class="node" data-id="LEFT" data-label="Left Column: Hero Image, Status Badge, Route, Dates, Journey Progress %, Vertical Timeline" data-shape="rectangle">
+  <rect x="465.45866666666655" y="112.90000000000002" width="572.5060000000001" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="751.7116666666666" y="131.35000000000002" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Left Column: Hero Image, Status Badge, Route, Dates, Journey Progress %, Vertical Timeline</text>
+</g>
+<g class="node" data-id="RIGHT" data-label="Right Column: Seat Metrics, Adult/Child Price, Income / Expenses / Profit" data-shape="rectangle">
+  <rect x="1065.9646666666667" y="112.90000000000002" width="453.94599999999974" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="1292.9376666666667" y="131.35000000000002" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Right Column: Seat Metrics, Adult/Child Price, Income / Expenses / Profit</text>
+</g>
+<g class="node" data-id="TABS" data-label="Detail Sections" data-shape="diamond">
+  <polygon points="1292.9376666666667,185.80000000000004 1369.2611666666667,262.12350000000004 1292.9376666666667,338.447 1216.6141666666667,262.12350000000004" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="1292.9376666666667" y="262.12350000000004" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Detail Sections</text>
+</g>
+<g class="node" data-id="TRAV" data-label="Travellers Table + Add Traveller Modal + Delete Traveller" data-shape="rectangle">
+  <rect x="636.1222083333334" y="374.447" width="382.0689999999999" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="827.1567083333334" y="392.897" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Travellers Table + Add Traveller Modal + Delete Traveller</text>
+</g>
+<g class="node" data-id="TEAM" data-label="Assigned Team Members Table + Assign Member Modal" data-shape="rectangle">
+  <rect x="1046.1912083333332" y="374.447" width="369.4719999999999" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="1230.927208333333" y="392.897" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Assigned Team Members Table + Assign Member Modal</text>
+</g>
+<g class="node" data-id="RES" data-label="Allocated Resources Table + Allocate Resource Modal" data-shape="rectangle">
+  <rect x="1443.6632083333332" y="374.447" width="361.32099999999986" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="1624.3237083333331" y="392.897" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Allocated Resources Table + Allocate Resource Modal</text>
+</g>
+<g class="node" data-id="PUB_MODAL" data-label="Public URL Modal + Copy Slug + Unpublish" data-shape="rectangle">
+  <rect x="40" y="266.1" width="289.44399999999996" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="184.72199999999998" y="284.55" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Public URL Modal + Copy Slug + Unpublish</text>
+</g>
+<g class="node" data-id="EDIT_TRIP" data-label="Navigate to /trips/:id/edit" data-shape="rectangle">
+  <rect x="357.44399999999996" y="266.1" width="180.51699999999997" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="447.70249999999993" y="284.55" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Navigate to /trips/:id/edit</text>
+</g>
+<g class="node" data-id="MEM_DETAIL" data-label="Navigate to /team/:memberId" data-shape="rectangle">
+  <rect x="1129.9242083333334" y="539.647" width="202.00599999999994" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="1230.9272083333333" y="558.0970000000001" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Navigate to /team/:memberId</text>
+</g>
+</svg>

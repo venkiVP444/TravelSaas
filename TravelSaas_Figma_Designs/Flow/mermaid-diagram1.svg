@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 944.0216666666668 564.5" width="944.0216666666668" height="564.5" style="--bg:#18181B;--fg:#F4F4F5;--line:#71717A;--muted:#A1A1AA;--surface:#27272A;--border:#3F3F46;background:var(--bg)">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap');
+  text { font-family: 'Inter', system-ui, sans-serif; }
+  svg {
+    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */
+    --_text:          var(--fg);
+    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));
+    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));
+    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));
+    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));
+    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));
+    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));
+    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));
+    --_group-fill:    var(--bg);
+    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));
+    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));
+    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));
+  }
+</style>
+<defs>
+  <marker id="arrowhead" markerWidth="8" markerHeight="5" refX="7" refY="2.5" orient="auto">
+    <polygon points="0 0, 8 2.5, 0 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+  <marker id="arrowhead-start" markerWidth="8" markerHeight="5" refX="1" refY="2.5" orient="auto-start-reverse">
+    <polygon points="8 0, 0 2.5, 8 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+</defs>
+<polyline class="edge" data-from="_start" data-to="Draft" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Save as a draft (CreateTrip)" points="110,112.9 110,193.2 246.115,193.2 246.115,199.2" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="Draft" data-to="Upcoming" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Publish Trip (POST /publish)" points="281.16900000000004,199.2 281.16900000000004,193.2 419.13,193.2 419.13,112.9 508.5082,112.9 508.5082,76.9" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="Draft" data-to="Canceled" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Manual status change" points="275.3266666666667,236.10000000000002 275.3266666666667,254.10000000000002 584.3205,254.10000000000002 584.3205,346.40000000000003 724.5871666666667,346.40000000000003 724.5871666666667,346.40000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="Upcoming" data-to="Draft" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Unpublish (POST /unpublish)" points="488.5586,76.9 488.5586,100.9 263.64200000000005,100.9 263.64200000000005,199.2" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="Upcoming" data-to="Active" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Trip starts / Manual status change (PUT /status)" points="528.4578,76.9 528.4578,112.9 617.836,112.9 617.836,199.2" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="Upcoming" data-to="Canceled" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Manual status change" points="548.4074,76.9 548.4074,100.9 844.3156666666667,100.9 844.3156666666667,346.40000000000003 773.7201666666667,346.40000000000003 773.7201666666667,346.40000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="Active" data-to="Completed" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Trip ends / Manual status change" points="604.6693333333334,236.10000000000002 604.6693333333334,242.10000000000002 433.63650000000007,242.10000000000002 433.63650000000007,346.40000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="Active" data-to="Canceled" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Manual status change" points="631.0026666666666,236.10000000000002 631.0026666666666,278.1 755.384,278.1 755.384,346.40000000000003 749.1536666666667,346.40000000000003 749.1536666666667,346.40000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="Completed" data-to="Archived" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Manual status change / Archival" points="433.63650000000007,383.3 433.63650000000007,463.6000000000001 372.35383333333334,463.6000000000001 372.35383333333334,487.6000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="Canceled" data-to="Archived" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Manual status change / Archival" points="749.1536666666667,383.3 749.1536666666667,475.6000000000001 396.54983333333337,475.6000000000001 396.54983333333337,487.6000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="Draft" data-to="Archived" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Manual status change" points="251.95733333333334,236.10000000000002 251.95733333333334,431.30000000000007 121.58899999999994,431.30000000000007 121.58899999999994,475.6000000000001 348.1578333333333,475.6000000000001 348.1578333333333,487.6000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<g class="edge-label" data-from="_start" data-to="Draft" data-label="Save as a draft (CreateTrip)">
+  <rect x="36" y="155.9" width="147.142" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="109.571" y="171.05" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Save as a draft (CreateTrip)</text>
+</g>
+<g class="edge-label" data-from="Draft" data-to="Upcoming" data-label="Publish Trip (POST /publish)">
+  <rect x="343.63" y="155.9" width="150.706" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="418.983" y="171.05" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Publish Trip (POST /publish)</text>
+</g>
+<g class="edge-label" data-from="Draft" data-to="Canceled" data-label="Manual status change">
+  <rect x="523.8205" y="309.1" width="120.41200000000003" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="584.0265" y="324.25" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Manual status change</text>
+</g>
+<g class="edge-label" data-from="Upcoming" data-to="Draft" data-label="Unpublish (POST /unpublish)">
+  <rect x="187.14200000000008" y="131.9" width="152.488" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="263.3860000000001" y="147.05" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Unpublish (POST /unpublish)</text>
+</g>
+<g class="edge-label" data-from="Upcoming" data-to="Active" data-label="Trip starts / Manual status change (PUT /status)">
+  <rect x="498.336" y="119.9" width="238.618" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="617.645" y="135.05" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Trip starts / Manual status change (PUT /status)</text>
+</g>
+<g class="edge-label" data-from="Upcoming" data-to="Canceled" data-label="Manual status change">
+  <rect x="783.8156666666667" y="252.79999999999998" width="120.41200000000003" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="844.0216666666668" y="267.95" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Manual status change</text>
+</g>
+<g class="edge-label" data-from="Active" data-to="Completed" data-label="Trip ends / Manual status change">
+  <rect x="347.13650000000007" y="261.1" width="172.684" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="433.47850000000005" y="276.25" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Trip ends / Manual status change</text>
+</g>
+<g class="edge-label" data-from="Active" data-to="Canceled" data-label="Manual status change">
+  <rect x="694.884" y="285.1" width="120.41200000000003" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="755.09" y="300.25" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Manual status change</text>
+</g>
+<g class="edge-label" data-from="Completed" data-to="Archived" data-label="Manual status change / Archival">
+  <rect x="349.63650000000007" y="414.30000000000007" width="167.33800000000005" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="433.3055000000001" y="429.45000000000005" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Manual status change / Archival</text>
+</g>
+<g class="edge-label" data-from="Canceled" data-to="Archived" data-label="Manual status change / Archival">
+  <rect x="665.1536666666667" y="438.30000000000007" width="167.33800000000005" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="748.8226666666667" y="453.45000000000005" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Manual status change / Archival</text>
+</g>
+<g class="edge-label" data-from="Draft" data-to="Archived" data-label="Manual status change">
+  <rect x="61.089000000000055" y="438.30000000000007" width="120.41200000000003" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="121.29500000000007" y="453.45000000000005" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Manual status change</text>
+</g>
+<g class="node" data-id="_start" data-label="" data-shape="state-start">
+  <circle cx="110" cy="98.9" r="12" fill="var(--_text)" stroke="none" />
+</g>
+<g class="node" data-id="Draft" data-label="Draft" data-shape="rounded">
+  <rect x="228.58800000000002" y="199.2" width="70.108" height="36.900000000000006" rx="6" ry="6" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="263.64200000000005" y="217.64999999999998" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Draft</text>
+</g>
+<g class="node" data-id="Upcoming" data-label="Upcoming" data-shape="rounded">
+  <rect x="468.60900000000004" y="40" width="99.748" height="36.900000000000006" rx="6" ry="6" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="518.4830000000001" y="58.45" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Upcoming</text>
+</g>
+<g class="node" data-id="Canceled" data-label="Canceled" data-shape="rounded">
+  <rect x="700.0206666666667" y="346.40000000000003" width="98.266" height="36.900000000000006" rx="6" ry="6" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="749.1536666666667" y="364.85" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Canceled</text>
+</g>
+<g class="node" data-id="Active" data-label="Active" data-shape="rounded">
+  <rect x="578.336" y="199.2" width="79" height="36.900000000000006" rx="6" ry="6" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="617.836" y="217.64999999999998" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Active</text>
+</g>
+<g class="node" data-id="Completed" data-label="Completed" data-shape="rounded">
+  <rect x="382.2805000000001" y="346.40000000000003" width="102.712" height="36.900000000000006" rx="6" ry="6" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="433.63650000000007" y="364.85" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Completed</text>
+</g>
+<g class="node" data-id="Archived" data-label="Archived" data-shape="rounded">
+  <rect x="323.96183333333335" y="487.6000000000001" width="96.78399999999999" height="36.900000000000006" rx="6" ry="6" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="372.35383333333334" y="506.05000000000007" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Archived</text>
+</g>
+</svg>

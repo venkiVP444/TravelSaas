@@ -31,6 +31,7 @@ import { AuthService } from '../../services/auth.service';
           <a routerLink="/trips" routerLinkActive="active" class="nav-link">Trip Management</a>
           <a routerLink="/resources" routerLinkActive="active" class="nav-link">Own & Partners</a>
           <a routerLink="/team" routerLinkActive="active" class="nav-link">Team Members</a>
+          <a routerLink="/payments" routerLinkActive="active" class="nav-link">Payments</a>
           <a routerLink="/settings" routerLinkActive="active" class="nav-link">Settings</a>
         </nav>
       </div>

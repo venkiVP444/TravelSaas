@@ -15,7 +15,10 @@ public record PaymentDto(
     string? WorkingPeriod,
     string? DaysCount,
     string? ReceiptNumber,
-    string? Notes
+    string? Notes,
+    string PaymentType = "TeamPayout",
+    Guid? TravellerId = null,
+    string? TravellerName = null
 );
 
 public record CreatePaymentRequest(

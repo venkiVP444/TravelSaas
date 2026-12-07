@@ -1,10 +1,16 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, OnInit, QueryList, ViewChildren, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, Router, ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
+import { DragDropModule, CdkDragDrop, moveItemInArray } from '@angular/cdk/drag-drop';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ApiService } from '../../services/api.service';
 import { ToastService } from '../../services/toast.service';
-import { CustomField, MemberItem, ResourceItem } from '../../models/models';
+import { CustomField } from '../../models/models';
+import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
+import { LocationAutocompleteComponent } from '../shared/location-autocomplete.component';
+import { ValidDateDirective } from '../../directives/valid-date.directive';
+import { parseStrictDateOnly, parseStrictDateTimeLocal } from '../../utils/date.util';
 
 interface EditableDay {
   id?: string;
@@ -25,1362 +31,1179 @@ interface EditableScheduleItem {
   status: string;
   location?: string;
   notes?: string;
-  assignedPersonResource?: string;
+  sortOrder: number;
 }
+
+interface ConfirmDialogState {
+  open: boolean;
+  title: string;
+  message: string;
+  warningText?: string;
+  confirmLabel: string;
+  cancelLabel: string;
+  variant: 'danger' | 'warning' | 'primary';
+  action: (() => void) | null;
+}
+
+const DEFAULT_INLINE_TIME = '10:00';
+const DEFAULT_INLINE_TYPE = 'Sightseeing';
+const DEFAULT_INLINE_STATUS = 'Scheduled';
 
 @Component({
   selector: 'app-create-trip',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule],
+  imports: [CommonModule, RouterModule, FormsModule, DragDropModule, ConfirmDialogComponent, LocationAutocompleteComponent, ValidDateDirective],
   template: `
     <div class="create-trip-page">
-      <!-- Breadcrumb & Top Header -->
-      <div class="page-header">
+      <!-- Top Header Matching Figma -->
+      <header class="page-header">
         <div class="header-left">
-          <nav class="breadcrumb-nav">
-            <a routerLink="/trips" class="crumb-link">Trips</a>
-            <span class="crumb-sep">/</span>
-            <span class="crumb-active">{{ isEditMode() ? 'Edit Trip' : 'Create Trip' }}</span>
-          </nav>
-          <div class="title-status-row">
+          <div class="title-row">
             <h1 class="page-title">{{ isEditMode() ? 'Edit Trip' : 'Create Trip' }}</h1>
             <span class="status-badge" [ngClass]="'status-' + status.toLowerCase()">
               {{ status }}
             </span>
           </div>
-          <p class="page-subtitle">Configure journey details, operational team & resource allocations, itinerary days, and pricing</p>
+          <p class="page-subtitle">You can create the detailed trip here</p>
         </div>
 
         <div class="header-actions">
-          <button class="btn btn-secondary" routerLink="/trips">Cancel</button>
-          <button class="btn btn-secondary" (click)="saveTrip('Draft')">Save as Draft</button>
-          <button class="btn btn-primary" (click)="saveTrip('Upcoming')">
-            {{ isEditMode() ? 'Save Changes' : 'Publish Trip' }}
+          <button *ngIf="!isEditMode() || status === 'Draft'" type="button" class="btn btn-outline-secondary" (click)="saveTrip('Draft')">
+            Save as a draft
           </button>
+          <button *ngIf="isEditMode()" type="button" class="btn btn-outline-secondary" (click)="saveTrip(status)">
+            Save Changes
+          </button>
+          <button type="button" class="btn btn-outline-secondary" (click)="openPreviewModal()">
+            Preview
+          </button>
+          <button type="button" class="btn btn-publish-orange" (click)="openPreviewModal()">
+            Publish
+          </button>
+        </div>
+      </header>
+
+      <!-- Phase 21: Published Trip Edit Warning -->
+      <div class="published-warning-banner" *ngIf="isEditMode() && isPublishedTrip">
+        <span>⚠️</span>
+        <div>
+          <strong>This trip is already published.</strong>
+          <span> Changes to dates, pricing, capacity, destination, or itinerary will immediately affect the public booking page.</span>
         </div>
       </div>
 
-      <!-- 3-Column Responsive SaaS Grid -->
-      <div class="trip-grid">
-        <!-- COLUMN 1: Core Journey Details -->
-        <div class="grid-col">
-          <div class="section-card">
-            <div class="section-card-header">
-              <span class="section-icon">📋</span>
-              <h2 class="section-title">Trip Overview & Route</h2>
+      <!-- 2-Column Layout Matching Figma (create trip.png) -->
+      <div class="trip-layout">
+        <!-- LEFT COLUMN: Trip Details -->
+        <section class="panel-card trip-details-panel">
+          <h2 class="panel-title">Trip Details</h2>
+
+          <div class="form-stack">
+            <div class="form-field">
+              <label for="tripName">Trip Name <span class="req">*</span></label>
+              <input id="tripName" type="text" [(ngModel)]="tripName" placeholder="e.g. Meghalaya Hills Expedition" />
             </div>
 
-            <div class="form-body">
-              <div class="form-row">
-                <div class="form-field flex-1">
-                  <label>Trip ID / Code</label>
-                  <input type="text" [(ngModel)]="tripCode" placeholder="#0010" />
-                </div>
-                <div class="form-field flex-2">
-                  <label>Trip Name <span class="req">*</span></label>
-                  <input type="text" [(ngModel)]="tripName" placeholder="e.g. Munnar Hill Station Tour" />
-                </div>
-              </div>
-
-              <div class="form-row">
-                <div class="form-field">
-                  <label>Trip Status</label>
-                  <select [(ngModel)]="status">
-                    <option value="Draft">Draft</option>
-                    <option value="Upcoming">Upcoming</option>
-                    <option value="Active">Active</option>
-                    <option value="Completed">Completed</option>
-                    <option value="Canceled">Canceled</option>
-                  </select>
-                </div>
-                <div class="form-field">
-                  <label>Trip Category</label>
-                  <select [(ngModel)]="category">
-                    <option value="Family Trip">Family Trip</option>
-                    <option value="Honeymoon">Honeymoon</option>
-                    <option value="Couple">Couple</option>
-                    <option value="Adventure">Adventure</option>
-                    <option value="Corporate">Corporate</option>
-                  </select>
-                </div>
-              </div>
-
-              <!-- Route Planning -->
-              <div class="form-row">
-                <div class="form-field location-field">
-                  <label>Origin Hub <span class="req">*</span></label>
-                  <div class="input-icon-wrap">
-                    <span class="input-icon">📍</span>
-                    <input
-                      type="text"
-                      [(ngModel)]="origin"
-                      placeholder="e.g. Tirunelveli, Kochi"
-                      list="knownLocations"
-                    />
-                  </div>
-                </div>
-                <div class="form-field location-field">
-                  <label>Destination Hub <span class="req">*</span></label>
-                  <div class="input-icon-wrap">
-                    <span class="input-icon">🏁</span>
-                    <input
-                      type="text"
-                      [(ngModel)]="destination"
-                      placeholder="e.g. Munnar, Ooty, Kodaikanal"
-                      list="knownLocations"
-                    />
-                  </div>
-                </div>
-                <datalist id="knownLocations">
-                  <option *ngFor="let loc of locationSuggestions" [value]="loc"></option>
-                </datalist>
-              </div>
-
+            <div class="form-row">
               <div class="form-field">
-                <label>Via Transit Route</label>
-                <input type="text" [(ngModel)]="via" placeholder="e.g. Madurai - Theni Highway" />
-              </div>
-
-              <!-- Dates & Duration -->
-              <div class="form-row">
-                <div class="form-field">
-                  <label>Start Date & Time <span class="req">*</span></label>
-                  <input type="datetime-local" [(ngModel)]="startDateTime" (change)="onDatesChanged()" />
+                <label for="thumbnailUpload">Upload Thumbnail</label>
+                <div class="upload-input-wrap">
+                  <input id="thumbnailUpload" type="file" (change)="onFileSelected($event)" accept="image/*" title="Choose trip cover image" />
                 </div>
-                <div class="form-field">
-                  <label>End Date & Time <span class="req">*</span></label>
-                  <input type="datetime-local" [(ngModel)]="endDateTime" (change)="onDatesChanged()" />
+                <div class="thumb-preview" *ngIf="thumbnailUrl">
+                  <img [src]="resolveAssetUrl(thumbnailUrl)" alt="Trip Thumbnail" />
                 </div>
               </div>
-
-              <div class="form-row">
-                <div class="form-field">
-                  <label>Duration</label>
-                  <input type="text" [(ngModel)]="duration" placeholder="3D 2N" />
-                </div>
-                <div class="form-field">
-                  <label>Total Passenger Seats</label>
-                  <input type="number" [(ngModel)]="totalSeats" min="1" />
-                </div>
-              </div>
-
-              <!-- Package Inclusions -->
-              <div class="form-row">
-                <div class="form-field">
-                  <label>Food Package</label>
-                  <select [(ngModel)]="foodInfo">
-                    <option value="With Food and Snacks">With Food and Snacks</option>
-                    <option value="Breakfast Included">Breakfast Included</option>
-                    <option value="Without Food">Without Food</option>
-                  </select>
-                </div>
-                <div class="form-field">
-                  <label>Pickup & Drop Service</label>
-                  <select [(ngModel)]="pickupDrop">
-                    <option value="Available with extra charges">Available with extra charges</option>
-                    <option value="Included in package">Included in package</option>
-                    <option value="Direct reporting at spot">Direct reporting at spot</option>
-                  </select>
-                </div>
-              </div>
-
-              <!-- Thumbnail Upload -->
               <div class="form-field">
-                <label>Trip Cover Image</label>
-                <div class="upload-zone">
-                  <input type="file" (change)="onFileSelected($event)" accept="image/*" />
-                  <div class="thumb-preview" *ngIf="thumbnailUrl">
-                    <img [src]="thumbnailUrl" alt="Thumbnail Preview" />
-                  </div>
-                </div>
-              </div>
-
-              <!-- Description -->
-              <div class="form-field">
-                <label>Trip Highlights & Description</label>
-                <textarea rows="3" [(ngModel)]="description" placeholder="Write an engaging overview for travelers..."></textarea>
-              </div>
-
-              <!-- Dynamic Custom Fields for Trip -->
-              <div class="custom-fields-box" *ngIf="tripCustomFields.length > 0">
-                <h3 class="custom-heading">Dynamic Trip Specifications</h3>
-                <div class="form-row" *ngFor="let cf of tripCustomFields">
-                  <div class="form-field full-width">
-                    <label>{{ cf.fieldLabel }} <span class="req" *ngIf="cf.isRequired">*</span></label>
-                    <input
-                      *ngIf="cf.fieldType === 'text' || cf.fieldType === 'email' || cf.fieldType === 'url' || cf.fieldType === 'phone'"
-                      type="text"
-                      [(ngModel)]="customFieldValues[cf.fieldKey]"
-                      [placeholder]="cf.defaultValue || ''"
-                    />
-                    <input
-                      *ngIf="cf.fieldType === 'number' || cf.fieldType === 'currency'"
-                      type="number"
-                      [(ngModel)]="customFieldValues[cf.fieldKey]"
-                      [placeholder]="cf.defaultValue || '0'"
-                    />
-                    <input
-                      *ngIf="cf.fieldType === 'date'"
-                      type="date"
-                      [(ngModel)]="customFieldValues[cf.fieldKey]"
-                    />
-                    <select
-                      *ngIf="cf.fieldType === 'select'"
-                      [(ngModel)]="customFieldValues[cf.fieldKey]"
-                    >
-                      <option value="">-- Select option --</option>
-                      <option *ngFor="let opt of parseOptions(cf.optionsJson)" [value]="opt">
-                        {{ opt }}
-                      </option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- COLUMN 2: Operations Allocation Center (Team & Resources) -->
-        <div class="grid-col">
-          <!-- Team Assignment Panel -->
-          <div class="section-card">
-            <div class="section-card-header">
-              <div class="header-title-wrap">
-                <span class="section-icon">👥</span>
-                <h2 class="section-title">Assign Team Members</h2>
-              </div>
-              <span class="count-pill">{{ selectedMemberIds.length }} assigned</span>
-            </div>
-
-            <!-- Assigned Members Tray -->
-            <div class="assigned-tray" *ngIf="selectedMemberIds.length > 0">
-              <span class="tray-label">Assigned:</span>
-              <div class="assigned-chips-wrap">
-                <span *ngFor="let id of selectedMemberIds" class="assigned-chip">
-                  <span class="chip-avatar">{{ getRoleIcon(getMemberRole(id)) }}</span>
-                  <span class="chip-text">{{ getMemberName(id) }}</span>
-                  <button type="button" class="chip-remove-btn" (click)="$event.stopPropagation(); toggleMemberSelection(id)">✕</button>
-                </span>
-              </div>
-            </div>
-
-            <!-- Team Search & Filter Controls -->
-            <div class="allocation-filter-bar">
-              <div class="filter-search-box">
-                <span class="search-lens">🔍</span>
-                <input
-                  type="text"
-                  placeholder="Filter members by name, code, contact..."
-                  [(ngModel)]="memberSearchQuery"
-                />
-              </div>
-              <div class="filter-pills-row">
-                <button
-                  type="button"
-                  *ngFor="let r of ['All', 'Driver', 'Guider', 'Staff', 'Helper']"
-                  class="filter-pill"
-                  [class.active]="memberRoleFilter === r"
-                  (click)="memberRoleFilter = r"
-                >
-                  {{ r }}
-                </button>
-              </div>
-            </div>
-
-            <!-- Interactive Team Members Cards List -->
-            <div class="cards-scroll-box">
-              <div
-                *ngFor="let m of filteredMembers()"
-                class="alloc-item-card"
-                [class.selected]="isMemberSelected(m.id)"
-                (click)="toggleMemberSelection(m.id)"
-              >
-                <div class="chk-wrap">
-                  <span class="alloc-chk" [class.checked]="isMemberSelected(m.id)">
-                    {{ isMemberSelected(m.id) ? '✓' : '' }}
-                  </span>
-                </div>
-                <div class="alloc-avatar role-{{ m.role.toLowerCase() }}">
-                  {{ getRoleIcon(m.role) }}
-                </div>
-                <div class="alloc-content">
-                  <div class="alloc-header-line">
-                    <span class="alloc-code">{{ m.memberCode }}</span>
-                    <strong class="alloc-name">{{ m.fullName }}</strong>
-                    <span class="role-badge" [ngClass]="'role-' + m.role.toLowerCase()">{{ m.role }}</span>
-                  </div>
-                  <div class="alloc-meta-line">
-                    <span>📞 {{ m.mobileNo }}</span>
-                    <span>• {{ m.gender || 'Staff' }}</span>
-                    <span *ngIf="m.workType">• {{ m.workType }}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div *ngIf="filteredMembers().length === 0" class="empty-alloc-msg">
-                <span>👤</span>
-                <p>No team members matching filter criteria</p>
-              </div>
-            </div>
-          </div>
-
-          <!-- Resource Allocation Panel -->
-          <div class="section-card" style="margin-top: 20px;">
-            <div class="section-card-header">
-              <div class="header-title-wrap">
-                <span class="section-icon">🚗</span>
-                <h2 class="section-title">Allocate Resources</h2>
-              </div>
-              <span class="count-pill">{{ selectedResourceIds.length }} allocated</span>
-            </div>
-
-            <!-- Allocated Resources Tray -->
-            <div class="assigned-tray" *ngIf="selectedResourceIds.length > 0">
-              <span class="tray-label">Allocated:</span>
-              <div class="assigned-chips-wrap">
-                <span *ngFor="let id of selectedResourceIds" class="assigned-chip">
-                  <span class="chip-avatar">{{ getResourceIcon(getResourceType(id)) }}</span>
-                  <span class="chip-text">{{ getResourceName(id) }}</span>
-                  <button type="button" class="chip-remove-btn" (click)="$event.stopPropagation(); toggleResourceSelection(id)">✕</button>
-                </span>
-              </div>
-            </div>
-
-            <!-- Resource Search & Filters -->
-            <div class="allocation-filter-bar">
-              <div class="filter-search-box">
-                <span class="search-lens">🔍</span>
-                <input
-                  type="text"
-                  placeholder="Filter resources by name, reg no, partner..."
-                  [(ngModel)]="resourceSearchQuery"
-                />
-              </div>
-              <div class="filter-pills-row">
-                <button
-                  type="button"
-                  *ngFor="let t of ['All', 'Vehicles', 'Hotels', 'Restaurants', 'Lodges']"
-                  class="filter-pill"
-                  [class.active]="resourceTypeFilter === t"
-                  (click)="resourceTypeFilter = t"
-                >
-                  {{ t }}
-                </button>
-                <select [(ngModel)]="resourceOwnershipFilter" class="ownership-select">
-                  <option value="All">All Ownership</option>
-                  <option value="Own">Own Fleet</option>
-                  <option value="Partner">Partner Vendor</option>
+                <label for="tripCategory">Trip Type</label>
+                <select id="tripCategory" [(ngModel)]="category">
+                  <option value="" disabled>Select category</option>
+                  <option value="Family Trip">Family Trip</option>
+                  <option value="Honeymoon">Honeymoon</option>
+                  <option value="Couple">Couple</option>
+                  <option value="Adventure">Adventure</option>
+                  <option value="Corporate">Corporate</option>
                 </select>
               </div>
             </div>
 
-            <!-- Interactive Resource Cards List -->
-            <div class="cards-scroll-box">
-              <div
-                *ngFor="let r of filteredResources()"
-                class="alloc-item-card"
-                [class.selected]="isResourceSelected(r.id)"
-                (click)="toggleResourceSelection(r.id)"
-              >
-                <div class="chk-wrap">
-                  <span class="alloc-chk" [class.checked]="isResourceSelected(r.id)">
-                    {{ isResourceSelected(r.id) ? '✓' : '' }}
-                  </span>
+            <div class="form-row">
+              <div class="form-field">
+                <label for="tripOrigin">Origin <span class="req">*</span></label>
+                <app-location-autocomplete
+                  inputId="tripOrigin"
+                  [(value)]="origin"
+                  placeholder="Search origin city or landmark..."
+                />
+              </div>
+              <div class="form-field">
+                <label for="tripDestination">Destination <span class="req">*</span></label>
+                <app-location-autocomplete
+                  inputId="tripDestination"
+                  [(value)]="destination"
+                  placeholder="Search destination city or landmark..."
+                />
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label for="tripVia">Via</label>
+              <app-location-autocomplete
+                inputId="tripVia"
+                [(value)]="via"
+                [bias]="destination || origin"
+                placeholder="Search transit stop (e.g. Madurai, Theni)..."
+              />
+            </div>
+
+            <div class="form-row">
+              <div class="form-field">
+                <label for="startDate">Start Date & Time <span class="req">*</span></label>
+                <input
+                  id="startDate"
+                  type="datetime-local"
+                  [(ngModel)]="startDateTime"
+                  [min]="todayDateTimeStr()"
+                  appValidDate
+                  dateLabel="Start Date & Time"
+                  [dateRequired]="true"
+                  [dateNotInPast]="!isEditMode()"
+                  [dateExternalError]="startDateRelationError"
+                  placeholder="Select trip start date"
+                  title="Select trip start date & time"
+                  (input)="validateDateRelationships(false)"
+                  (change)="onDatesChanged()"
+                  (blur)="validateDateRelationships(true)"
+                />
+              </div>
+              <div class="form-field">
+                <label for="endDate">End Date & Time <span class="req">*</span></label>
+                <input
+                  id="endDate"
+                  type="datetime-local"
+                  [(ngModel)]="endDateTime"
+                  [min]="startDateTime || todayDateTimeStr()"
+                  appValidDate
+                  dateLabel="End Date & Time"
+                  [dateRequired]="true"
+                  [dateExternalError]="endDateRelationError"
+                  placeholder="Select trip end date"
+                  title="Select trip end date & time"
+                  (input)="validateDateRelationships(false)"
+                  (change)="onDatesChanged()"
+                  (blur)="validateDateRelationships(true)"
+                />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-field">
+                <label for="tripDuration">Duration</label>
+                <input id="tripDuration" type="text" [(ngModel)]="duration" placeholder="Auto-calculated or enter (e.g. 3D 2N)" />
+              </div>
+              <div class="form-field">
+                <label for="totalSeats">Total Seats</label>
+                <input id="totalSeats" type="number" [(ngModel)]="totalSeats" min="1" placeholder="Enter seat capacity (e.g. 40)" />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-field">
+                <label for="foodInfo">Food Info</label>
+                <select id="foodInfo" [(ngModel)]="foodInfo">
+                  <option value="" disabled>Select food option</option>
+                  <option value="With Food and Snacks">With Food and Snacks</option>
+                  <option value="Breakfast Included">Breakfast Included</option>
+                  <option value="Without Food">Without Food</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="pickupDrop">Pickup & Drop</label>
+                <select id="pickupDrop" [(ngModel)]="pickupDrop">
+                  <option value="" disabled>Select pickup & drop option</option>
+                  <option value="Available with extra charges">Available with extra charges</option>
+                  <option value="Included in package">Included in package</option>
+                  <option value="Direct reporting at spot">Direct reporting at spot</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Pricing Section Matching Figma (Price per Adult / Price per Child) -->
+            <div class="form-row pricing-row">
+              <div class="price-block">
+                <div class="price-header">
+                  <span class="price-label">Price per Adult</span>
+                  <span class="price-total">₹ {{ adultPrice | number }}</span>
                 </div>
-                <div class="alloc-avatar res-type-icon">
-                  {{ getResourceIcon(r.resourceTypeKey || r.resourceTypeName) }}
-                </div>
-                <div class="alloc-content">
-                  <div class="alloc-header-line">
-                    <span class="alloc-code">{{ r.code }}</span>
-                    <strong class="alloc-name">{{ r.name }}</strong>
-                    <span class="badge" [ngClass]="r.ownership === 'Own' ? 'badge-own' : 'badge-partner'">
-                      {{ r.ownership }}
-                    </span>
+                <div class="price-sub-row">
+                  <div class="form-field">
+                    <label for="adultSpends">Spends</label>
+                    <div class="currency-input">
+                      <span class="currency-prefix">₹</span>
+                      <input id="adultSpends" type="number" [(ngModel)]="adultSpends" (input)="calcAdultTotal()" min="0" placeholder="0" />
+                    </div>
                   </div>
-                  <div class="alloc-meta-line">
-                    <span *ngIf="r.identificationNo">Reg: {{ r.identificationNo }}</span>
-                    <span *ngIf="r.partnerName">• Vendor: {{ r.partnerName }}</span>
-                    <span *ngIf="r.contactNo">📞 {{ r.contactNo }}</span>
-                    <span class="badge" [ngClass]="'badge-' + r.status.toLowerCase()">{{ r.status }}</span>
+                  <div class="form-field">
+                    <label for="adultMargin">Margin</label>
+                    <div class="currency-input">
+                      <span class="currency-prefix">₹</span>
+                      <input id="adultMargin" type="number" [(ngModel)]="adultMargin" (input)="calcAdultTotal()" min="0" placeholder="0" />
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div *ngIf="filteredResources().length === 0" class="empty-alloc-msg">
-                <span>🚗</span>
-                <p>No resources matching filter criteria</p>
+              <div class="price-block">
+                <div class="price-header">
+                  <span class="price-label">Price per Child</span>
+                  <span class="price-total">₹ {{ childPrice | number }}</span>
+                </div>
+                <div class="price-sub-row">
+                  <div class="form-field">
+                    <label for="childSpends">Spends</label>
+                    <div class="currency-input">
+                      <span class="currency-prefix">₹</span>
+                      <input id="childSpends" type="number" [(ngModel)]="childSpends" (input)="calcChildTotal()" min="0" placeholder="0" />
+                    </div>
+                  </div>
+                  <div class="form-field">
+                    <label for="childMargin">Margin</label>
+                    <div class="currency-input">
+                      <span class="currency-prefix">₹</span>
+                      <input id="childMargin" type="number" [(ngModel)]="childMargin" (input)="calcChildTotal()" min="0" placeholder="0" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-field">
+                <label for="lastBookingDate">Last Booking Date</label>
+                <input
+                  id="lastBookingDate"
+                  type="date"
+                  [(ngModel)]="lastBookingDate"
+                  [min]="todayDateStr()"
+                  [max]="maxLastBookingDate()"
+                  [disabled]="!startDateTime"
+                  appValidDate
+                  dateLabel="Last Booking Date"
+                  [dateNotInPast]="!isEditMode()"
+                  [dateExternalError]="lastBookingDateRelationError"
+                  placeholder="Select last booking date"
+                  title="Must be strictly before Trip Start Date"
+                  (input)="validateDateRelationships(false)"
+                  (change)="onLastBookingDateChanged($event)"
+                  (blur)="validateDateRelationships(true)"
+                />
+                <span class="field-hint" *ngIf="!startDateTime">Select Trip Start Date first to enable Last Booking Date.</span>
+                <span class="field-hint" *ngIf="startDateTime && maxLastBookingDate()">Must be on or before {{ maxLastBookingDate() }}.</span>
               </div>
             </div>
           </div>
-        </div>
+        </section>
 
-        <!-- COLUMN 3: Itinerary Schedule & Commercial Pricing Engine -->
-        <div class="grid-col">
-          <!-- Itinerary Days Planner -->
-          <div class="section-card">
-            <div class="section-card-header">
-              <div class="header-title-wrap">
-                <span class="section-icon">🗓️</span>
-                <h2 class="section-title">Itinerary Schedule</h2>
-              </div>
-              <button type="button" class="btn btn-outline-primary btn-sm" (click)="addItineraryDay()">+ Add Day</button>
+        <!-- RIGHT COLUMN: Description & Add Itinerary -->
+        <section class="right-column">
+          <!-- Description Card -->
+          <div class="panel-card description-panel">
+            <label for="tripDescription" class="desc-label">Description</label>
+            <textarea
+              id="tripDescription"
+              rows="3"
+              [(ngModel)]="description"
+              placeholder="Write the description here"
+            ></textarea>
+          </div>
+
+          <!-- Add Itinerary Section -->
+          <div class="itinerary-section">
+            <div class="itinerary-header">
+              <h2 class="panel-title">
+                Add Itinerary
+                <span class="field-hint" *ngIf="maxItineraryDays() !== null" style="margin-left: 8px; font-weight: 400;">
+                  ({{ itineraryDays.length }} / {{ maxItineraryDays() }} days)
+                </span>
+              </h2>
+              <button
+                type="button"
+                class="btn-link-primary"
+                [disabled]="maxItineraryDays() !== null && itineraryDays.length >= maxItineraryDays()!"
+                [title]="maxItineraryDays() !== null && itineraryDays.length >= maxItineraryDays()! ? ('Maximum ' + maxItineraryDays() + ' day(s) allowed for this trip duration') : 'Add itinerary day'"
+                (click)="addItineraryDay()"
+              >
+                Add Day
+              </button>
             </div>
 
-            <div class="itinerary-days-list">
-              <div *ngFor="let day of itineraryDays; let dIndex = index" class="day-card">
-                <!-- Day Header -->
+            <div
+              class="days-stack"
+              cdkDropList
+              [cdkDropListData]="itineraryDays"
+              (cdkDropListDropped)="onDayDrop($event)"
+            >
+              <div
+                *ngFor="let day of itineraryDays; let dIndex = index"
+                class="day-card"
+                cdkDrag
+                [cdkDragData]="day"
+              >
+                <!-- Compact Day Header (Chip + Drag Handle + Actions, No Redundant Headings) -->
                 <div class="day-header">
-                  <div class="day-info">
-                    <span class="day-badge">Day {{ day.dayNumber }}</span>
-                    <input
-                      type="text"
-                      class="day-title-input"
-                      [(ngModel)]="day.title"
-                      placeholder="Day Title"
-                    />
-                    <span class="day-date-hint">{{ formatDayDate(day.dayDate) }}</span>
+                  <div class="day-header-left">
+                    <button
+                      type="button"
+                      class="icon-box-btn drag-handle"
+                      cdkDragHandle
+                      title="Drag to reorder day"
+                      aria-label="Drag to reorder day"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                        <circle cx="5" cy="3.5" r="1.3"/><circle cx="11" cy="3.5" r="1.3"/>
+                        <circle cx="5" cy="8" r="1.3"/><circle cx="11" cy="8" r="1.3"/>
+                        <circle cx="5" cy="12.5" r="1.3"/><circle cx="11" cy="12.5" r="1.3"/>
+                      </svg>
+                    </button>
+                    <span class="day-chip">Day {{ day.dayNumber }}</span>
+                    <span class="day-date-chip" *ngIf="day.dayDate">{{ formatDayDate(day.dayDate) }}</span>
                   </div>
 
-                  <div class="day-actions">
+                  <div class="day-header-actions">
                     <button
                       type="button"
-                      class="btn-icon"
-                      title="Move Up"
-                      [disabled]="dIndex === 0"
-                      (click)="moveDay(dIndex, -1)"
-                    >↑</button>
-                    <button
-                      type="button"
-                      class="btn-icon"
-                      title="Move Down"
-                      [disabled]="dIndex === itineraryDays.length - 1"
-                      (click)="moveDay(dIndex, 1)"
-                    >↓</button>
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-primary add-sched-btn"
-                      (click)="openInlineScheduleForm(dIndex)"
-                    >+ Schedule</button>
-                    <button
-                      type="button"
-                      class="btn-icon text-danger"
+                      class="icon-box-btn icon-danger"
                       title="Delete Day"
-                      (click)="confirmDeleteDay(dIndex)"
+                      aria-label="Delete Day"
+                      (click)="requestDeleteDay(dIndex)"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="3 6 5 6 21 6"></polyline>
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="icon-box-btn icon-add"
+                      title="Add Schedule"
+                      aria-label="Add Schedule"
+                      (click)="openInlineScheduleForm(dIndex)"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Drag & Drop Schedule List (User-controlled ordering via drag handle) -->
+                <div
+                  class="schedules-list"
+                  cdkDropList
+                  [cdkDropListData]="day.items"
+                  (cdkDropListDropped)="onScheduleDrop(dIndex, $event)"
+                >
+                  <div
+                    *ngFor="let item of day.items; let sIndex = index"
+                    class="schedule-row-wrap"
+                    cdkDrag
+                    [cdkDragData]="item"
+                  >
+                    <div class="schedule-row">
+                      <!-- Dedicated Drag Handle (cdkDragHandle) -->
+                      <button
+                        type="button"
+                        class="icon-box-btn drag-handle"
+                        cdkDragHandle
+                        title="Drag to reorder"
+                        aria-label="Drag to reorder schedule"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                          <circle cx="5" cy="3.5" r="1.3"/><circle cx="11" cy="3.5" r="1.3"/>
+                          <circle cx="5" cy="8" r="1.3"/><circle cx="11" cy="8" r="1.3"/>
+                          <circle cx="5" cy="12.5" r="1.3"/><circle cx="11" cy="12.5" r="1.3"/>
+                        </svg>
+                      </button>
+
+                      <!-- Time -->
+                      <span class="sched-time-pill">{{ item.timeString || '--:--' }}</span>
+
+                      <!-- Title + Location + Notes -->
+                      <div class="sched-activity-box">
+                        <div class="sched-title-row">
+                          <strong class="sched-title-text">{{ item.activity || 'Untitled Schedule' }}</strong>
+                          <span class="sched-location-chip" *ngIf="item.location">📍 {{ item.location }}</span>
+                        </div>
+                        <span class="sched-sub-meta" *ngIf="item.notes || item.description">
+                          {{ item.notes || item.description }}
+                        </span>
+                      </div>
+
+                      <!-- Edit Schedule Button -->
+                      <button
+                        type="button"
+                        class="icon-box-btn"
+                        title="Edit schedule"
+                        aria-label="Edit schedule"
+                        (click)="startEditSchedule(dIndex, sIndex)"
+                      >
+                        ✎
+                      </button>
+
+                      <!-- Delete Schedule Button (Triggers Confirmation Dialog) -->
+                      <button
+                        type="button"
+                        class="icon-box-btn icon-danger"
+                        title="Delete schedule"
+                        aria-label="Delete schedule"
+                        (click)="requestDeleteSchedule(dIndex, sIndex)"
+                      >
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="3 6 5 6 21 6"></polyline>
+                          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                        </svg>
+                      </button>
+                    </div>
+
+                    <!-- Inline Edit Panel for Existing Schedule -->
+                    <div class="inline-schedule-form edit-mode" *ngIf="editingScheduleKey === (dIndex + '-' + sIndex)">
+                      <div class="inline-form-fields">
+                        <div class="inline-field time-col">
+                          <label>Time</label>
+                          <input type="time" [(ngModel)]="editSchedDraft.timeString" />
+                        </div>
+                        <div class="inline-field activity-col">
+                          <label>Schedule Title <span class="req">*</span></label>
+                          <input type="text" [(ngModel)]="editSchedDraft.activity" placeholder="Enter schedule title" />
+                        </div>
+                        <div class="inline-field">
+                          <label>Location</label>
+                          <input type="text" [(ngModel)]="editSchedDraft.location" placeholder="Enter location (e.g. Meenakshi Temple)" />
+                        </div>
+                        <div class="inline-field full-span">
+                          <label>Description / Notes</label>
+                          <input type="text" [(ngModel)]="editSchedDraft.notes" placeholder="Optional description or notes" />
+                        </div>
+                      </div>
+                      <div class="inline-form-actions">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" (click)="cancelEditSchedule()">Cancel</button>
+                        <button type="button" class="btn btn-primary btn-sm" (click)="saveEditSchedule(dIndex, sIndex)">Save Schedule</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div *ngIf="day.items.length === 0 && activeInlineDayIndex !== dIndex" class="empty-day-hint">
+                    No schedules added for Day {{ day.dayNumber }}. Click <strong>+</strong> to add one.
+                  </div>
+                </div>
+
+                <!-- Inline Schedule Creation Row/Form (No Modal Popup) -->
+                <div class="inline-schedule-form" *ngIf="activeInlineDayIndex === dIndex">
+                  <div class="inline-form-header">
+                    <span class="inline-form-title">New Schedule for Day {{ day.dayNumber }}</span>
+                    <button
+                      type="button"
+                      class="close-inline-btn"
+                      title="Close"
+                      aria-label="Close schedule form"
+                      (click)="requestCloseInlineScheduleForm()"
                     >✕</button>
                   </div>
-                </div>
 
-                <!-- Schedules List -->
-                <div class="schedules-list">
-                  <div *ngFor="let item of day.items; let sIndex = index" class="schedule-item-row">
-                    <div class="sched-main">
-                      <span class="sched-time-pill">{{ item.timeString }}</span>
-                      <div class="sched-desc-block">
-                        <strong class="sched-act-title">{{ item.activity }}</strong>
-                        <span class="sched-meta" *ngIf="item.location">📍 {{ item.location }}</span>
-                        <span class="sched-meta" *ngIf="item.description">ℹ️ {{ item.description }}</span>
-                      </div>
+                  <div class="inline-form-fields">
+                    <div class="inline-field time-col">
+                      <label>Time</label>
+                      <input type="time" [(ngModel)]="inlineTime" />
                     </div>
-
-                    <div class="sched-actions">
-                      <span class="status-pill status-{{ item.status.toLowerCase() }}">{{ item.status }}</span>
-                      <button type="button" class="del-sched-btn" (click)="removeScheduleItem(dIndex, sIndex)" title="Delete">✕</button>
+                    <div class="inline-field activity-col">
+                      <label>Activity Title <span class="req">*</span></label>
+                      <input type="text" [(ngModel)]="inlineActivity" placeholder="Enter the itinerary" />
+                    </div>
+                    <div class="inline-field">
+                      <label>Location</label>
+                      <app-location-autocomplete
+                        [(value)]="inlineLocation"
+                        [bias]="destination || origin"
+                        placeholder="Search activity location..."
+                      />
+                    </div>
+                    <div class="inline-field full-span">
+                      <label>Notes</label>
+                      <input type="text" [(ngModel)]="inlineNotes" placeholder="Optional notes" />
                     </div>
                   </div>
 
-                  <div *ngIf="day.items.length === 0 && activeInlineDayIndex !== dIndex" class="no-sched">
-                    No schedule added yet for Day {{ day.dayNumber }}.
-                  </div>
-
-                  <!-- INLINE SCHEDULE CREATION (NO MODAL POPUP!) -->
-                  <div class="inline-schedule-box" *ngIf="activeInlineDayIndex === dIndex">
-                    <h4 class="inline-sched-heading">Add Schedule to Day {{ day.dayNumber }}</h4>
-
-                    <div class="inline-form-grid">
-                      <div class="inline-field">
-                        <label>Time</label>
-                        <input type="time" [(ngModel)]="inlineTime" />
-                      </div>
-
-                      <div class="inline-field flex-2">
-                        <label>Activity Title *</label>
-                        <input type="text" [(ngModel)]="inlineActivity" placeholder="e.g. Visit Mattupetty Dam" />
-                      </div>
-
-                      <div class="inline-field">
-                        <label>Activity Type</label>
-                        <select [(ngModel)]="inlineType">
-                          <option value="Sightseeing">Sightseeing</option>
-                          <option value="Transit">Transit</option>
-                          <option value="Meal">Meal</option>
-                          <option value="Accommodation">Accommodation</option>
-                          <option value="Leisure">Leisure</option>
-                        </select>
-                      </div>
-
-                      <div class="inline-field">
-                        <label>Status</label>
-                        <select [(ngModel)]="inlineStatus">
-                          <option value="Scheduled">Scheduled</option>
-                          <option value="InProgress">In Progress</option>
-                          <option value="Completed">Completed</option>
-                          <option value="Delayed">Delayed</option>
-                        </select>
-                      </div>
-
-                      <div class="inline-field flex-2">
-                        <label>Location</label>
-                        <input type="text" [(ngModel)]="inlineLocation" placeholder="e.g. Mattupetty Dam Reservoir" />
-                      </div>
-
-                      <div class="inline-field full-width">
-                        <label>Special Instructions / Notes</label>
-                        <input type="text" [(ngModel)]="inlineNotes" placeholder="e.g. Boating tickets included" />
-                      </div>
-                    </div>
-
-                    <div class="inline-sched-actions">
-                      <button type="button" class="btn btn-secondary btn-sm" (click)="closeInlineScheduleForm()">Cancel</button>
-                      <button type="button" class="btn btn-primary btn-sm" (click)="commitInlineSchedule(dIndex)">+ Add Schedule</button>
-                    </div>
+                  <div class="inline-form-actions">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" (click)="requestCloseInlineScheduleForm()">
+                      Cancel
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" (click)="commitInlineSchedule(dIndex)">
+                      Add Schedule
+                    </button>
                   </div>
                 </div>
               </div>
             </div>
           </div>
-
-          <!-- Commercial Pricing & Margins Engine -->
-          <div class="section-card" style="margin-top: 20px;">
-            <div class="section-card-header">
-              <span class="section-icon">💰</span>
-              <h2 class="section-title">Commercial Pricing & Margins</h2>
-            </div>
-
-            <div class="payment-form">
-              <!-- Adult Pricing -->
-              <div class="price-section">
-                <h3 class="price-heading">Price per Adult (₹)</h3>
-                <div class="price-inputs">
-                  <div class="form-field">
-                    <label>Spends (Cost)</label>
-                    <input type="number" [(ngModel)]="adultSpends" (input)="calcAdultTotal()" placeholder="0" />
-                  </div>
-                  <div class="form-field">
-                    <label>Margin (Profit)</label>
-                    <input type="number" [(ngModel)]="adultMargin" (input)="calcAdultTotal()" placeholder="0" />
-                  </div>
-                </div>
-                <div class="computed-price">
-                  <span>Calculated Selling Price:</span>
-                  <strong class="price-tag">₹{{ adultPrice | number }}</strong>
-                </div>
-              </div>
-
-              <!-- Child Pricing -->
-              <div class="price-section" style="margin-top: 16px;">
-                <h3 class="price-heading">Price per Child (₹)</h3>
-                <div class="price-inputs">
-                  <div class="form-field">
-                    <label>Spends (Cost)</label>
-                    <input type="number" [(ngModel)]="childSpends" (input)="calcChildTotal()" placeholder="0" />
-                  </div>
-                  <div class="form-field">
-                    <label>Margin (Profit)</label>
-                    <input type="number" [(ngModel)]="childMargin" (input)="calcChildTotal()" placeholder="0" />
-                  </div>
-                </div>
-                <div class="computed-price">
-                  <span>Calculated Selling Price:</span>
-                  <strong class="price-tag">₹{{ childPrice | number }}</strong>
-                </div>
-              </div>
-
-              <!-- Commercial Yield Projection -->
-              <div class="commercial-summary-box">
-                <h4 class="summary-title">Trip Revenue Projection</h4>
-                <div class="summary-line">
-                  <span>Estimated Revenue:</span>
-                  <strong>₹{{ (adultPrice * totalSeats) | number }}</strong>
-                </div>
-                <div class="summary-line">
-                  <span>Estimated Spends:</span>
-                  <span class="text-muted">₹{{ (adultSpends * totalSeats) | number }}</span>
-                </div>
-                <div class="summary-line highlight-margin">
-                  <span>Projected Gross Margin:</span>
-                  <strong class="text-success">₹{{ (adultMargin * totalSeats) | number }}</strong>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Bottom Action Bar -->
-          <div class="bottom-action-bar">
-            <button class="btn btn-secondary" routerLink="/trips">Cancel</button>
-            <button class="btn btn-secondary" (click)="saveTrip('Draft')">Save as Draft</button>
-            <button class="btn btn-primary" (click)="saveTrip('Upcoming')">
-              {{ isEditMode() ? 'Save Changes' : 'Publish Trip' }}
-            </button>
-          </div>
-        </div>
+        </section>
       </div>
 
-      <!-- Delete Day Confirmation Modal -->
-      <div class="modal-backdrop" *ngIf="showDeleteDayModal" (click)="showDeleteDayModal = false">
-        <div class="modal-content" (click)="$event.stopPropagation()">
+      <!-- Phase 3 & 4: Preview & Publish Modal (Figma 143:1415) -->
+      <div class="modal-backdrop" *ngIf="showPreviewModal" (click)="showPreviewModal = false">
+        <div class="preview-modal" (click)="$event.stopPropagation()">
           <div class="modal-header">
-            <h3>Delete Day {{ dayToDeleteIndex !== null ? itineraryDays[dayToDeleteIndex].dayNumber : '' }}</h3>
-            <button type="button" class="close-x" (click)="showDeleteDayModal = false">✕</button>
+            <h3>Preview &amp; Publish</h3>
+            <button type="button" class="close-x" (click)="showPreviewModal = false">✕</button>
           </div>
-          <div class="modal-body">
-            <p>Are you sure you want to delete this itinerary day?</p>
-            <p class="warning-text" *ngIf="dayToDeleteIndex !== null && itineraryDays[dayToDeleteIndex].items.length > 0">
-              ⚠️ Warning: This day has {{ itineraryDays[dayToDeleteIndex].items.length }} scheduled activity item(s) that will be permanently removed.
-            </p>
+
+          <div class="validation-alert" *ngIf="publishValidationErrors.length > 0">
+            <strong>Complete the following before publishing:</strong>
+            <ul>
+              <li *ngFor="let err of publishValidationErrors">{{ err }}</li>
+            </ul>
           </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" (click)="showDeleteDayModal = false">Cancel</button>
-            <button type="button" class="btn btn-danger" (click)="executeDeleteDay()">Confirm Delete</button>
+
+          <div class="preview-grid">
+            <div class="preview-left">
+              <div class="preview-thumb">
+                <img *ngIf="thumbnailUrl" [src]="resolveAssetUrl(thumbnailUrl)" alt="Trip Thumbnail" />
+                <div *ngIf="!thumbnailUrl" class="preview-thumb-placeholder">🌄</div>
+              </div>
+              <div class="preview-meta-row">
+                <span class="preview-code">{{ tripCode || '#NEW' }}</span>
+                <span class="preview-cat">{{ category }}</span>
+              </div>
+              <h4 class="preview-title">{{ tripName || 'Untitled Trip' }}</h4>
+              <div class="preview-dates-row">
+                <span>{{ startDateTime | date:'dd MMM yyyy' }} - {{ endDateTime | date:'dd MMM yyyy' }}</span>
+                <span>{{ duration }}</span>
+              </div>
+              <div class="preview-price-row">
+                <span class="text-success">/Adult - Rs.{{ adultPrice | number }}</span>
+                <span class="text-success">/Child - Rs.{{ childPrice | number }}</span>
+              </div>
+              <div class="preview-facts">
+                <div>🚌 {{ pickupDrop }}</div>
+                <div>💺 {{ totalSeats }} Seats</div>
+                <div>🍽️ {{ foodInfo }}</div>
+              </div>
+              <p class="preview-desc" *ngIf="description">{{ description }}</p>
+            </div>
+
+            <div class="preview-right">
+              <h4 class="preview-journey-heading">Trip Journey</h4>
+              <div class="preview-timeline">
+                <ng-container *ngFor="let day of itineraryDays">
+                  <div class="preview-day-item" *ngFor="let item of day.items">
+                    <span class="timeline-dot"></span>
+                    <div>
+                      <div class="timeline-day-time">Day {{ day.dayNumber }} - ({{ item.timeString }})</div>
+                      <div class="timeline-act">{{ item.activity }}</div>
+                    </div>
+                  </div>
+                </ng-container>
+              </div>
+            </div>
+          </div>
+
+          <div class="preview-footer">
+            <div class="last-booking-note">
+              <span class="lbl">Last Booking Date</span>
+              <strong>{{ (lastBookingDate || startDateTime) | date:'dd MMM yyyy' }}</strong>
+            </div>
+            <div class="preview-footer-actions">
+              <button type="button" class="btn btn-outline-secondary" (click)="showPreviewModal = false">Edit</button>
+              <button
+                type="button"
+                class="btn btn-primary"
+                [disabled]="publishValidationErrors.length > 0 || publishing"
+                (click)="confirmPublishFromPreview()"
+              >
+                {{ publishing ? 'Publishing...' : 'Publish' }}
+              </button>
+            </div>
           </div>
         </div>
       </div>
+
+      <!-- Phase 5: Trip Created / Published Success Modal (Figma 138:393) -->
+      <div class="modal-backdrop" *ngIf="showPublishSuccessModal">
+        <div class="success-modal" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <h3>Trip Created</h3>
+            <button type="button" class="close-x" (click)="goToTripDetails()">✕</button>
+          </div>
+          <div class="success-body">
+            <p class="success-headline">
+              Your trip {{ publishedTripCode }} ( {{ tripName }} ) was published successfully!
+            </p>
+            <p class="success-sub">Now your trip is ready to receive bookings.</p>
+
+            <div class="success-actions">
+              <button type="button" class="btn btn-outline-secondary" (click)="goToTripDetails()">View Details</button>
+              <button type="button" class="btn btn-primary" (click)="goToTripDetails()">Go To Booking Page</button>
+            </div>
+
+            <div class="public-link-copy-box">
+              <input type="text" readonly [value]="publishedPublicUrl" aria-label="Public trip URL" />
+              <button type="button" class="btn btn-outline-secondary btn-sm" (click)="copyPublicUrl()">Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Reusable Confirmation Dialog (Delete Schedule, Delete Day, Unsaved Close) -->
+      <app-confirm-dialog
+        [open]="confirmState.open"
+        [title]="confirmState.title"
+        [message]="confirmState.message"
+        [warningText]="confirmState.warningText"
+        [confirmLabel]="confirmState.confirmLabel"
+        [cancelLabel]="confirmState.cancelLabel"
+        [variant]="confirmState.variant"
+        (confirm)="handleConfirmAction()"
+        (cancel)="closeConfirmDialog()"
+      ></app-confirm-dialog>
     </div>
   `,
   styles: [`
     .create-trip-page {
-      padding: 24px;
-      max-width: 1720px;
+      padding: 24px 28px;
+      max-width: 1560px;
       margin: 0 auto;
-      color: var(--text-main, #fff);
+      color: var(--text-main, #f3f3f8);
     }
 
-    /* Breadcrumbs & Header */
+    /* Header */
     .page-header {
       display: flex;
       justify-content: space-between;
-      align-items: flex-start;
-      margin-bottom: 24px;
-      padding-bottom: 20px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      gap: 20px;
-    }
-
-    .breadcrumb-nav {
-      display: flex;
       align-items: center;
-      gap: 8px;
-      font-size: 0.8rem;
-      margin-bottom: 6px;
+      margin-bottom: 24px;
+      gap: 16px;
+      flex-wrap: wrap;
     }
 
-    .crumb-link {
-      color: var(--text-muted, #8e8ea0);
-      text-decoration: none;
-      transition: color 0.2s;
-    }
-
-    .crumb-link:hover {
-      color: var(--primary, #ff5722);
-    }
-
-    .crumb-sep {
-      color: #4a4a60;
-    }
-
-    .crumb-active {
-      color: #d1d1e0;
-      font-weight: 500;
-    }
-
-    .title-status-row {
+    .title-row {
       display: flex;
       align-items: center;
       gap: 12px;
     }
 
     .page-title {
-      font-size: 1.65rem;
+      font-size: 1.5rem;
       font-weight: 700;
-      letter-spacing: -0.02em;
       margin: 0;
-      color: #fff;
+      color: var(--text-main, #f3f3f8);
     }
 
     .page-subtitle {
       font-size: 0.84rem;
-      color: var(--text-muted, #8e8ea0);
-      margin: 4px 0 0;
+      color: var(--text-muted, #9c9cb2);
+      margin-top: 4px;
     }
 
     .header-actions {
       display: flex;
       align-items: center;
-      gap: 10px;
-      flex-shrink: 0;
+      gap: 12px;
     }
 
-    /* 3-Column Responsive SaaS Grid */
-    .trip-grid {
+    .status-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: var(--radius-full, 9999px);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .status-draft { background: rgba(156, 163, 175, 0.16); color: #d1d5db; border: 1px solid #4b5563; }
+    .status-upcoming { background: var(--info-bg, rgba(59, 130, 246, 0.12)); color: #93c5fd; border: 1px solid #1e40af; }
+    .status-active { background: var(--success-bg, rgba(16, 185, 129, 0.12)); color: #6ee7b7; border: 1px solid #065f46; }
+    .status-completed { background: rgba(107, 114, 128, 0.2); color: #9ca3af; border: 1px solid #374151; }
+    .status-canceled { background: var(--danger-bg, rgba(239, 68, 68, 0.12)); color: #fca5a5; border: 1px solid #991b1b; }
+
+    /* 2-Column Figma Layout */
+    .trip-layout {
       display: grid;
-      grid-template-columns: 1.05fr 1.15fr 1.1fr;
-      gap: 20px;
+      grid-template-columns: minmax(380px, 460px) 1fr;
+      gap: 24px;
       align-items: start;
     }
 
-    @media (max-width: 1300px) {
-      .trip-grid {
-        grid-template-columns: 1fr 1fr;
-      }
-    }
-
-    @media (max-width: 900px) {
-      .trip-grid {
+    @media (max-width: 1024px) {
+      .trip-layout {
         grid-template-columns: 1fr;
       }
     }
 
-    .grid-col {
-      display: flex;
-      flex-direction: column;
-      gap: 20px;
-    }
-
-    /* Section Cards */
-    .section-card {
-      background: #14141e;
-      border: 1px solid #232332;
-      border-radius: 12px;
+    .panel-card {
+      background: var(--bg-card, #15151c);
+      border: 1px solid var(--border-color, #262635);
+      border-radius: var(--radius-md, 10px);
       padding: 20px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
     }
 
-    .section-card-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 18px;
-      padding-bottom: 12px;
-      border-bottom: 1px solid #1f1f2e;
-    }
-
-    .header-title-wrap {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .section-icon {
-      font-size: 1.2rem;
-    }
-
-    .section-title {
-      font-size: 1.05rem;
+    .panel-title {
+      font-size: 1rem;
       font-weight: 700;
-      color: #fff;
-      margin: 0;
+      color: var(--text-main, #f3f3f8);
+      margin: 0 0 18px;
     }
 
-    .count-pill {
-      background: #1e1e2d;
-      border: 1px solid #2c2c40;
-      color: var(--primary, #ff5722);
-      font-size: 0.74rem;
-      font-weight: 700;
-      padding: 3px 10px;
-      border-radius: 20px;
-    }
-
-    /* Form Body & Controls */
-    .form-body {
+    /* Form Controls */
+    .form-stack {
       display: flex;
       flex-direction: column;
       gap: 14px;
     }
 
     .form-row {
-      display: flex;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: 12px;
+    }
+
+    @media (max-width: 560px) {
+      .form-row {
+        grid-template-columns: 1fr;
+      }
     }
 
     .form-field {
       display: flex;
       flex-direction: column;
       gap: 6px;
-      flex: 1;
     }
 
-    .form-field.flex-1 { flex: 1; }
-    .form-field.flex-2 { flex: 2; }
-    .form-field.full-width { grid-column: 1 / -1; width: 100%; }
-
     label {
-      font-size: 0.76rem;
-      font-weight: 600;
-      color: #9a9ab0;
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--text-muted, #9c9cb2);
     }
 
     .req {
-      color: #ff5722;
+      color: var(--primary, #ff4500);
     }
 
     input, select, textarea {
-      background: #191924;
-      border: 1px solid #28283a;
-      border-radius: 8px;
+      background: var(--bg-input, #1b1b24);
+      border: 1px solid var(--bg-input-border, #282836);
+      border-radius: var(--radius-sm, 6px);
       padding: 9px 12px;
-      color: #fff;
-      font-size: 0.86rem;
+      color: var(--text-main, #f3f3f8);
+      font-size: 0.85rem;
+      font-family: inherit;
       outline: none;
-      transition: all 0.2s ease;
       width: 100%;
-      box-sizing: border-box;
+      transition: border-color 0.15s ease;
     }
 
     input:focus, select:focus, textarea:focus {
-      border-color: var(--primary, #ff5722);
-      box-shadow: 0 0 0 2px rgba(255, 87, 34, 0.15);
+      border-color: var(--primary, #ff4500);
     }
 
-    .input-icon-wrap {
-      position: relative;
-      display: flex;
-      align-items: center;
+    .thumb-preview {
+      margin-top: 6px;
     }
 
-    .input-icon {
-      position: absolute;
-      left: 10px;
-      font-size: 0.82rem;
-      pointer-events: none;
+    .thumb-preview img {
+      max-width: 100%;
+      max-height: 88px;
+      border-radius: var(--radius-sm, 6px);
+      border: 1px solid var(--border-color, #262635);
+      object-fit: cover;
     }
 
-    .input-icon-wrap input {
-      padding-left: 32px;
+    /* Pricing Blocks Matching Figma */
+    .pricing-row {
+      margin-top: 4px;
     }
 
-    .upload-zone {
+    .price-block {
       display: flex;
       flex-direction: column;
       gap: 8px;
     }
 
-    .thumb-preview img {
-      max-width: 100%;
-      max-height: 120px;
-      border-radius: 8px;
-      border: 1px solid #28283a;
-      object-fit: cover;
+    .price-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
 
-    /* Dynamic Custom Fields Box */
+    .price-label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-main, #f3f3f8);
+    }
+
+    .price-total {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--success, #10b981);
+    }
+
+    .price-sub-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .currency-input {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .currency-prefix {
+      position: absolute;
+      left: 10px;
+      font-size: 0.8rem;
+      color: var(--text-muted, #9c9cb2);
+      pointer-events: none;
+    }
+
+    .currency-input input {
+      padding-left: 24px;
+    }
+
+    .readonly-metric {
+      background: var(--bg-input, #1b1b24);
+      border: 1px solid var(--bg-input-border, #282836);
+      border-radius: var(--radius-sm, 6px);
+      padding: 9px 12px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--success, #10b981);
+    }
+
     .custom-fields-box {
-      margin-top: 10px;
-      background: #171722;
-      border: 1px dashed #2a2a3e;
-      border-radius: 8px;
-      padding: 14px;
+      margin-top: 8px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border-color, #262635);
     }
 
     .custom-heading {
       font-size: 0.84rem;
       font-weight: 700;
-      color: #c4c4d6;
+      color: var(--text-main, #f3f3f8);
       margin: 0 0 10px;
     }
 
-    /* ALLOCATION CENTER (Column 2) */
-    .assigned-tray {
-      background: #191925;
-      border: 1px solid #252538;
-      border-radius: 8px;
-      padding: 8px 12px;
-      margin-bottom: 12px;
+    /* Right Column: Description & Itinerary */
+    .right-column {
       display: flex;
-      align-items: center;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .description-panel {
+      display: flex;
+      flex-direction: column;
       gap: 8px;
-      flex-wrap: wrap;
     }
 
-    .tray-label {
-      font-size: 0.74rem;
-      font-weight: 700;
-      color: #9494a8;
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
+    .desc-label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-main, #f3f3f8);
     }
 
-    .assigned-chips-wrap {
+    .itinerary-section {
       display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
+      flex-direction: column;
+      gap: 14px;
     }
 
-    .assigned-chip {
-      background: rgba(255, 87, 34, 0.15);
-      border: 1px solid rgba(255, 87, 34, 0.4);
-      color: #fff;
-      font-size: 0.76rem;
-      padding: 3px 8px;
-      border-radius: 14px;
-      display: inline-flex;
+    .itinerary-header {
+      display: flex;
+      justify-content: space-between;
       align-items: center;
-      gap: 6px;
     }
 
-    .chip-avatar {
-      font-size: 0.75rem;
+    .itinerary-header .panel-title {
+      margin: 0;
     }
 
-    .chip-text {
-      max-width: 140px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .chip-remove-btn {
+    .btn-link-primary {
       background: transparent;
       border: none;
-      color: #ff7961;
-      font-size: 0.74rem;
-      cursor: pointer;
-      padding: 0;
-      line-height: 1;
-      display: flex;
-      align-items: center;
-    }
-
-    .chip-remove-btn:hover {
-      color: #fff;
-    }
-
-    .allocation-filter-bar {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-
-    .filter-search-box {
-      position: relative;
-      display: flex;
-      align-items: center;
-    }
-
-    .search-lens {
-      position: absolute;
-      left: 10px;
-      font-size: 0.8rem;
-      color: #717188;
-      pointer-events: none;
-    }
-
-    .filter-search-box input {
-      padding-left: 30px;
-      font-size: 0.8rem;
-      padding-top: 6px;
-      padding-bottom: 6px;
-      background: #171723;
-    }
-
-    .filter-pills-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-
-    .filter-pill {
-      background: #181826;
-      border: 1px solid #28283a;
-      color: #9e9eb4;
-      font-size: 0.72rem;
+      color: var(--primary, #ff4500);
+      font-size: 0.88rem;
       font-weight: 600;
-      padding: 4px 10px;
-      border-radius: 14px;
       cursor: pointer;
-      transition: all 0.2s ease;
+      padding: 4px 8px;
+      border-radius: var(--radius-sm, 6px);
     }
 
-    .filter-pill:hover {
-      border-color: #3f3f58;
-      color: #fff;
+    .btn-link-primary:hover {
+      background: var(--primary-light, rgba(255, 69, 0, 0.12));
     }
 
-    .filter-pill.active {
-      background: var(--primary, #ff5722);
-      border-color: var(--primary, #ff5722);
-      color: #fff;
-    }
-
-    .ownership-select {
-      width: auto;
-      padding: 4px 10px;
-      font-size: 0.72rem;
-      background: #181826;
-      border: 1px solid #28283a;
-      border-radius: 14px;
-      margin-left: auto;
-    }
-
-    /* Scrollable Interactive Selection Cards */
-    .cards-scroll-box {
-      max-height: 380px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      padding-right: 4px;
-    }
-
-    .cards-scroll-box::-webkit-scrollbar {
-      width: 5px;
-    }
-
-    .cards-scroll-box::-webkit-scrollbar-thumb {
-      background: #2a2a3e;
-      border-radius: 4px;
-    }
-
-    .alloc-item-card {
-      background: #181824;
-      border: 1px solid #252538;
-      border-radius: 8px;
-      padding: 10px 12px;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      cursor: pointer;
-      transition: all 0.18s ease;
-      user-select: none;
-    }
-
-    .alloc-item-card:hover {
-      background: #1d1d2c;
-      border-color: #3b3b52;
-      transform: translateY(-1px);
-    }
-
-    .alloc-item-card.selected {
-      background: rgba(255, 87, 34, 0.08);
-      border-color: var(--primary, #ff5722);
-      box-shadow: inset 0 0 0 1px rgba(255, 87, 34, 0.5);
-    }
-
-    .chk-wrap {
-      flex-shrink: 0;
-    }
-
-    .alloc-chk {
-      width: 18px;
-      height: 18px;
-      border: 2px solid #3d3d54;
-      border-radius: 4px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.72rem;
-      font-weight: 900;
-      color: #fff;
-      background: #1a1a27;
-      transition: all 0.2s;
-    }
-
-    .alloc-chk.checked {
-      background: var(--primary, #ff5722);
-      border-color: var(--primary, #ff5722);
-      box-shadow: 0 0 6px rgba(255, 87, 34, 0.5);
-    }
-
-    .alloc-avatar {
-      width: 32px;
-      height: 32px;
-      border-radius: 6px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.95rem;
-      background: #202030;
-      flex-shrink: 0;
-    }
-
-    .alloc-avatar.role-driver { background: rgba(59, 130, 246, 0.15); }
-    .alloc-avatar.role-guider { background: rgba(245, 158, 11, 0.15); }
-    .alloc-avatar.role-staff { background: rgba(168, 85, 247, 0.15); }
-    .alloc-avatar.role-helper { background: rgba(16, 185, 129, 0.15); }
-    .alloc-avatar.res-type-icon { background: rgba(255, 87, 34, 0.12); }
-
-    .alloc-content {
-      flex: 1;
-      min-width: 0;
-    }
-
-    .alloc-header-line {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 2px;
-    }
-
-    .alloc-code {
-      font-size: 0.72rem;
-      font-weight: 700;
-      color: var(--primary, #ff5722);
-    }
-
-    .alloc-name {
-      font-size: 0.84rem;
-      color: #fff;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .role-badge {
-      font-size: 0.65rem;
-      font-weight: 700;
-      padding: 2px 6px;
-      border-radius: 4px;
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
-    }
-
-    .role-driver { background: #1e3a8a; color: #93c5fd; }
-    .role-guider { background: #78350f; color: #fde68a; }
-    .role-staff { background: #581c87; color: #e9d5ff; }
-    .role-helper { background: #064e3b; color: #a7f3d0; }
-
-    .alloc-meta-line {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 0.72rem;
-      color: #8c8ca4;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .empty-alloc-msg {
-      text-align: center;
-      padding: 30px 10px;
-      color: #717188;
-      font-size: 0.82rem;
-    }
-
-    .empty-alloc-msg span {
-      font-size: 1.8rem;
-      display: block;
-      margin-bottom: 6px;
-    }
-
-    /* Badges */
-    .badge {
-      font-size: 0.68rem;
-      font-weight: 700;
-      padding: 2px 7px;
-      border-radius: 4px;
-    }
-
-    .badge-own { background: #064e3b; color: #34d399; }
-    .badge-partner { background: #7c2d12; color: #fb923c; }
-    .badge-available { background: #064e3b; color: #34d399; }
-    .badge-intrip { background: #1e3a8a; color: #60a5fa; }
-    .badge-none { background: #374151; color: #9ca3af; }
-
-    /* Itinerary Days (Column 3) */
-    .itinerary-days-list {
+    .days-stack {
       display: flex;
       flex-direction: column;
       gap: 14px;
     }
 
     .day-card {
-      background: #171723;
-      border: 1px solid #28283a;
-      border-radius: 10px;
-      padding: 14px;
+      background: var(--bg-card, #15151c);
+      border: 1px solid var(--border-color, #262635);
+      border-radius: var(--radius-md, 10px);
+      padding: 16px;
     }
 
     .day-header {
       display: flex;
-      align-items: center;
       justify-content: space-between;
-      margin-bottom: 10px;
-      padding-bottom: 8px;
-      border-bottom: 1px solid #202030;
-      gap: 8px;
-    }
-
-    .day-info {
-      display: flex;
       align-items: center;
-      gap: 8px;
-      flex: 1;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
     }
 
-    .day-badge {
-      background: var(--primary, #ff5722);
-      color: #fff;
-      font-size: 0.72rem;
-      font-weight: 800;
-      padding: 3px 7px;
-      border-radius: 4px;
-    }
-
-    .day-title-input {
-      width: auto;
-      min-width: 120px;
-      max-width: 180px;
-      padding: 4px 8px;
-      font-size: 0.82rem;
-      background: #1e1e2d;
-    }
-
-    .day-date-hint {
-      font-size: 0.72rem;
-      color: #8c8ca4;
-    }
-
-    .day-actions {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-    }
-
-    .btn-icon {
-      background: #20202e;
-      border: 1px solid #2c2c3e;
-      color: #fff;
-      width: 26px;
-      height: 26px;
-      border-radius: 4px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      font-size: 0.76rem;
-    }
-
-    .btn-icon:disabled {
-      opacity: 0.3;
-      cursor: not-allowed;
-    }
-
-    .add-sched-btn {
-      padding: 3px 8px;
-      font-size: 0.74rem;
-    }
-
-    /* Schedules */
-    .schedules-list {
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-    }
-
-    .schedule-item-row {
-      background: #1d1d2b;
-      border: 1px solid #27273a;
-      border-radius: 6px;
-      padding: 8px 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .sched-main {
+    .day-header-left {
       display: flex;
       align-items: center;
       gap: 10px;
       flex: 1;
+      min-width: 220px;
     }
 
-    .sched-time-pill {
-      background: #272738;
-      color: #ff9e80;
-      font-size: 0.72rem;
-      font-weight: 700;
-      padding: 2px 7px;
-      border-radius: 4px;
+    .day-label {
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text-main, #f3f3f8);
       white-space: nowrap;
     }
 
-    .sched-desc-block {
-      display: flex;
-      flex-direction: column;
+    .day-title-inline {
+      background: transparent;
+      border: 1px solid transparent;
+      padding: 4px 8px;
+      font-size: 0.84rem;
+      color: var(--text-muted, #9c9cb2);
+      max-width: 240px;
     }
 
-    .sched-act-title {
-      font-size: 0.82rem;
-      color: #fff;
+    .day-title-inline:hover,
+    .day-title-inline:focus {
+      background: var(--bg-input, #1b1b24);
+      border-color: var(--bg-input-border, #282836);
+      color: var(--text-main, #f3f3f8);
     }
 
-    .sched-meta {
-      font-size: 0.7rem;
-      color: #88889c;
-    }
-
-    .sched-actions {
+    .day-header-actions {
       display: flex;
       align-items: center;
       gap: 8px;
     }
 
-    .status-pill {
-      font-size: 0.65rem;
-      font-weight: 700;
-      padding: 2px 6px;
-      border-radius: 4px;
-      text-transform: uppercase;
-    }
-
-    .status-scheduled { background: #1e3a8a; color: #93c5fd; }
-    .status-inprogress { background: #78350f; color: #fde68a; }
-    .status-completed { background: #064e3b; color: #6ee7b7; }
-    .status-delayed { background: #7f1d1d; color: #fca5a5; }
-
-    .del-sched-btn {
-      background: transparent;
-      border: none;
-      color: #77778c;
-      font-size: 0.8rem;
+    /* Icon Box Buttons Matching Figma */
+    .icon-box-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--radius-sm, 6px);
+      background: var(--bg-input, #1b1b24);
+      border: 1px solid var(--bg-input-border, #282836);
+      color: var(--text-muted, #9c9cb2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       cursor: pointer;
+      flex-shrink: 0;
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
     }
 
-    .del-sched-btn:hover {
-      color: #ef4444;
+    .icon-box-btn:hover:not(:disabled) {
+      border-color: var(--border-light, #323245);
+      color: var(--text-main, #f3f3f8);
     }
 
-    .no-sched {
-      font-size: 0.74rem;
-      color: #68687a;
-      font-style: italic;
-      padding: 4px 0;
+    .icon-box-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
     }
 
-    /* Inline Schedule Form */
-    .inline-schedule-box {
-      margin-top: 8px;
-      background: #1a1a28;
-      border: 1px solid var(--primary, #ff5722);
-      border-radius: 8px;
+    .icon-box-btn.icon-danger {
+      color: var(--danger, #ef4444);
+    }
+
+    .icon-box-btn.icon-danger:hover {
+      background: var(--danger-bg, rgba(239, 68, 68, 0.12));
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+
+    .icon-box-btn.icon-add {
+      color: var(--primary, #ff4500);
+    }
+
+    .icon-box-btn.icon-add:hover {
+      background: var(--primary-light, rgba(255, 69, 0, 0.12));
+      border-color: rgba(255, 69, 0, 0.4);
+    }
+
+    /* Drag & Drop Schedule List */
+    .schedules-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 20px;
+    }
+
+    .schedule-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-card, #15151c);
+      border-radius: var(--radius-sm, 6px);
+      transition: box-shadow 0.15s ease, background 0.15s ease;
+    }
+
+    .drag-handle {
+      cursor: grab;
+      touch-action: none;
+      color: var(--text-dim, #64647c);
+    }
+
+    .drag-handle:hover {
+      color: var(--text-main, #f3f3f8);
+      border-color: var(--border-light, #323245);
+    }
+
+    .drag-handle:active {
+      cursor: grabbing;
+    }
+
+    /* Angular CDK Drag States */
+    .cdk-drag-preview {
+      box-sizing: border-box;
+      border-radius: var(--radius-sm, 6px);
+      box-shadow: var(--shadow-lg, 0 10px 30px rgba(0, 0, 0, 0.65));
+      background: #1f1f2b;
+      border: 1px solid var(--primary, #ff4500);
+      padding: 6px;
+      opacity: 0.95;
+    }
+
+    .cdk-drag-placeholder {
+      opacity: 0.3;
+      border: 1px dashed var(--primary, #ff4500);
+      border-radius: var(--radius-sm, 6px);
+    }
+
+    .cdk-drag-animating {
+      transition: transform 200ms cubic-bezier(0, 0, 0.2, 1);
+    }
+
+    .schedules-list.cdk-drop-list-dragging .schedule-row:not(.cdk-drag-placeholder) {
+      transition: transform 200ms cubic-bezier(0, 0, 0.2, 1);
+    }
+
+    .sched-time-box {
+      width: 132px;
+      flex-shrink: 0;
+    }
+
+    .sched-time-input {
+      height: 36px;
+      padding: 6px 10px;
+      font-size: 0.84rem;
+    }
+
+    .sched-activity-box {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .sched-activity-input {
+      height: 36px;
+      padding: 6px 12px;
+      font-size: 0.85rem;
+    }
+
+    .sched-sub-meta {
+      font-size: 0.72rem;
+      color: var(--text-muted, #9c9cb2);
+      padding-left: 4px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    @media (max-width: 640px) {
+      .schedule-row {
+        flex-wrap: wrap;
+        padding: 8px;
+        border: 1px solid var(--border-color, #262635);
+      }
+      .sched-time-box {
+        width: 120px;
+      }
+      .sched-activity-box {
+        flex: 1 1 180px;
+      }
+    }
+
+    .empty-day-hint {
+      font-size: 0.8rem;
+      color: var(--text-dim, #64647c);
+      padding: 10px 4px;
+    }
+
+    /* Inline Schedule Creation Form */
+    .inline-schedule-form {
+      margin-top: 12px;
+      background: #191924;
+      border: 1px solid var(--border-light, #323245);
+      border-radius: var(--radius-sm, 6px);
       padding: 14px;
     }
 
-    .inline-sched-heading {
-      font-size: 0.84rem;
-      font-weight: 700;
-      color: var(--primary, #ff5722);
-      margin: 0 0 10px;
+    .inline-form-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
     }
 
-    .inline-form-grid {
+    .inline-form-title {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--primary, #ff4500);
+    }
+
+    .close-inline-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted, #9c9cb2);
+      font-size: 1rem;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .close-inline-btn:hover {
+      color: var(--text-main, #f3f3f8);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .inline-form-fields {
       display: grid;
-      grid-template-columns: 1fr 2fr 1fr;
+      grid-template-columns: 130px 1fr 140px;
       gap: 10px;
+    }
+
+    @media (max-width: 720px) {
+      .inline-form-fields {
+        grid-template-columns: 1fr;
+      }
     }
 
     .inline-field {
@@ -1389,222 +1212,423 @@ interface EditableScheduleItem {
       gap: 4px;
     }
 
-    .inline-field.flex-2 { grid-column: span 2; }
-    .inline-field.full-width { grid-column: 1 / -1; }
+    .inline-field.full-span {
+      grid-column: 1 / -1;
+    }
 
-    .inline-sched-actions {
+    .inline-form-actions {
       display: flex;
       justify-content: flex-end;
       gap: 8px;
       margin-top: 12px;
     }
 
-    /* Pricing Engine (Column 3) */
-    .price-section {
-      background: #181824;
-      border: 1px solid #262638;
-      border-radius: 8px;
-      padding: 12px;
-    }
-
-    .price-heading {
-      font-size: 0.82rem;
-      font-weight: 700;
-      color: #c4c4d8;
-      margin: 0 0 8px;
-    }
-
-    .price-inputs {
-      display: flex;
-      gap: 10px;
-    }
-
-    .computed-price {
-      margin-top: 8px;
-      display: flex;
-      justify-content: space-between;
+    /* Buttons */
+    .btn {
+      padding: 9px 18px;
+      border-radius: var(--radius-sm, 6px);
+      font-weight: 600;
+      font-size: 0.85rem;
+      cursor: pointer;
+      border: none;
+      display: inline-flex;
       align-items: center;
-      font-size: 0.78rem;
-      color: #9292a8;
-      border-top: 1px dashed #28283a;
-      padding-top: 8px;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s ease, border-color 0.15s ease;
     }
 
-    .price-tag {
-      font-size: 1.05rem;
-      color: var(--primary, #ff5722);
-    }
-
-    .commercial-summary-box {
-      margin-top: 16px;
-      background: #181825;
-      border: 1px solid #28283c;
-      border-radius: 8px;
-      padding: 14px;
-    }
-
-    .summary-title {
-      font-size: 0.82rem;
-      font-weight: 700;
+    .btn-primary {
+      background: var(--primary, #ff4500);
       color: #fff;
-      margin: 0 0 10px;
     }
 
-    .summary-line {
+    .btn-primary:hover {
+      background: var(--primary-hover, #e03d00);
+    }
+
+    .btn-outline-secondary {
+      background: transparent;
+      color: var(--primary, #ff4500);
+      border: 1px solid var(--primary, #ff4500);
+    }
+
+    .btn-outline-secondary:hover {
+      background: var(--primary-light, rgba(255, 69, 0, 0.12));
+    }
+
+    .btn-sm {
+      padding: 6px 12px;
+      font-size: 0.78rem;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .published-warning-banner {
       display: flex;
-      justify-content: space-between;
-      font-size: 0.8rem;
-      margin-bottom: 6px;
-      color: #a3a3b8;
-    }
-
-    .summary-line.highlight-margin {
-      border-top: 1px solid #28283a;
-      padding-top: 8px;
-      margin-top: 8px;
-      font-weight: 700;
-      font-size: 0.88rem;
-    }
-
-    .text-success { color: #10b981; }
-
-    .bottom-action-bar {
-      display: flex;
-      justify-content: flex-end;
+      align-items: center;
       gap: 10px;
-      margin-top: 20px;
-      padding-top: 16px;
-      border-top: 1px solid #222232;
+      background: var(--warning-bg, rgba(245, 158, 11, 0.12));
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      color: var(--warning, #f59e0b);
+      padding: 10px 14px;
+      border-radius: var(--radius-sm, 6px);
+      font-size: 0.84rem;
+      margin-bottom: 18px;
     }
 
-    /* Modal Backdrop */
+    /* Preview & Success Modals */
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.75);
+      background: rgba(0, 0, 0, 0.76);
       display: flex;
       align-items: center;
       justify-content: center;
-      z-index: 1000;
+      z-index: 1050;
+      padding: 16px;
       backdrop-filter: blur(4px);
     }
 
-    .modal-content {
-      background: #161622;
-      border: 1px solid #2e2e42;
-      border-radius: 12px;
-      width: 90%;
-      max-width: 480px;
-      padding: 20px;
-      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+    .preview-modal, .success-modal {
+      background: var(--bg-modal, #181822);
+      border: 1px solid var(--border-light, #323245);
+      border-radius: var(--radius-lg, 14px);
+      width: 100%;
+      max-width: 780px;
+      padding: 22px 24px;
+      box-shadow: var(--shadow-lg);
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
+    .success-modal {
+      max-width: 520px;
     }
 
     .modal-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 14px;
+      margin-bottom: 16px;
     }
 
     .modal-header h3 {
-      font-size: 1.1rem;
-      color: #fff;
       margin: 0;
+      font-size: 1.15rem;
     }
 
     .close-x {
       background: transparent;
       border: none;
-      color: #88889a;
-      font-size: 1.2rem;
+      color: var(--text-muted);
+      font-size: 1.1rem;
       cursor: pointer;
     }
 
-    .warning-text {
-      color: #f59e0b;
+    .validation-alert {
+      background: var(--danger-bg, rgba(239, 68, 68, 0.12));
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm, 6px);
       font-size: 0.82rem;
-      background: rgba(245, 158, 11, 0.1);
-      padding: 8px 12px;
-      border-radius: 6px;
-      border-left: 3px solid #f59e0b;
+      margin-bottom: 14px;
     }
 
-    .modal-footer {
+    .validation-alert ul {
+      margin: 6px 0 0 18px;
+    }
+
+    .preview-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      border-top: 1px solid var(--border-color);
+      border-bottom: 1px solid var(--border-color);
+      padding: 16px 0;
+    }
+
+    @media (max-width: 700px) {
+      .preview-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .preview-thumb {
+      height: 150px;
+      background: var(--bg-input);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
       display: flex;
-      justify-content: flex-end;
-      gap: 10px;
-      margin-top: 20px;
-    }
-
-    /* Buttons */
-    .btn {
-      padding: 8px 16px;
-      border-radius: 8px;
-      font-weight: 600;
-      font-size: 0.84rem;
-      cursor: pointer;
-      display: inline-flex;
       align-items: center;
-      gap: 6px;
-      border: none;
-      transition: all 0.2s ease;
+      justify-content: center;
+      margin-bottom: 12px;
     }
 
-    .btn-primary {
-      background: var(--primary, #ff5722);
-      color: #fff;
+    .preview-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
     }
 
-    .btn-primary:hover {
-      background: #f4511e;
-      box-shadow: 0 0 12px rgba(255, 87, 34, 0.4);
-    }
-
-    .btn-secondary {
-      background: #242436;
-      color: #e2e2ee;
-      border: 1px solid #333348;
-    }
-
-    .btn-secondary:hover {
-      background: #2c2c40;
-      color: #fff;
-    }
-
-    .btn-outline-primary {
-      background: transparent;
-      border: 1px solid var(--primary, #ff5722);
-      color: var(--primary, #ff5722);
-    }
-
-    .btn-outline-primary:hover {
-      background: rgba(255, 87, 34, 0.1);
-    }
-
-    .btn-danger {
-      background: #dc2626;
-      color: #fff;
-    }
-
-    .btn-sm {
-      padding: 5px 10px;
+    .field-hint {
       font-size: 0.74rem;
+      color: var(--text-muted, #94a3b8);
+      margin-top: 4px;
     }
 
-    .status-badge {
+    .day-chip {
+      background: rgba(255, 69, 0, 0.14);
+      border: 1px solid rgba(255, 69, 0, 0.35);
+      color: #ff6b35;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .day-date-chip {
+      font-size: 0.76rem;
+      color: var(--text-muted, #94a3b8);
+      white-space: nowrap;
+    }
+
+    .schedule-row-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: #14141d;
+      border: 1px solid #242434;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .schedule-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .sched-time-pill {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #e2e8f0;
+      background: #1d1d2b;
+      padding: 4px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+
+    .sched-title-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .sched-title-text {
+      color: #fff;
+      font-size: 0.88rem;
+    }
+
+    .sched-location-chip {
+      font-size: 0.76rem;
+      color: #93c5fd;
+      background: rgba(59, 130, 246, 0.12);
+      border: 1px solid rgba(59, 130, 246, 0.25);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .sched-type-pill {
       font-size: 0.72rem;
-      font-weight: 800;
-      padding: 3px 10px;
-      border-radius: 12px;
+      font-weight: 600;
+      color: #cbd5e1;
+      background: #232333;
+      padding: 2px 7px;
+      border-radius: 6px;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.03em;
     }
 
-    .status-draft { background: rgba(156, 163, 175, 0.2); color: #d1d5db; border: 1px solid #4b5563; }
-    .status-upcoming { background: rgba(59, 130, 246, 0.2); color: #93c5fd; border: 1px solid #1e40af; }
-    .status-active { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid #065f46; }
-    .status-completed { background: rgba(107, 114, 128, 0.2); color: #9ca3af; border: 1px solid #374151; }
-    .status-canceled { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid #991b1b; }
+    .bottom-action-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 24px;
+      padding: 18px 22px;
+      background: #14141c;
+      border: 1px solid #242434;
+      border-radius: 12px;
+    }
+
+    .bottom-secondary-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn-publish-orange {
+      background: #ff4500;
+      color: #fff;
+      border: none;
+      padding: 11px 24px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.92rem;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(255, 69, 0, 0.3);
+      transition: background 0.15s, transform 0.15s;
+    }
+
+    .btn-publish-orange:hover {
+      background: #e03d00;
+      transform: translateY(-1px);
+    }
+
+    .day-card.cdk-drag-preview {
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+      border-color: #ff4500;
+    }
+
+    .day-card.cdk-drag-placeholder {
+      opacity: 0.35;
+      border: 1px dashed #ff4500;
+    }
+
+    .preview-thumb-placeholder {
+      font-size: 2.4rem;
+    }
+
+    .preview-meta-row, .preview-dates-row, .preview-price-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .preview-title {
+      font-size: 1.1rem;
+      margin: 0 0 6px;
+    }
+
+    .text-success {
+      color: var(--success, #10b981);
+      font-weight: 600;
+    }
+
+    .preview-facts {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.82rem;
+      margin: 10px 0;
+    }
+
+    .preview-desc {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .preview-journey-heading {
+      font-size: 0.95rem;
+      margin: 0 0 12px;
+    }
+
+    .preview-timeline {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: 320px;
+      overflow-y: auto;
+    }
+
+    .preview-day-item {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+
+    .timeline-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      margin-top: 4px;
+      flex-shrink: 0;
+    }
+
+    .timeline-day-time {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+
+    .timeline-act {
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .preview-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 16px;
+      gap: 12px;
+    }
+
+    .last-booking-note .lbl {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .preview-footer-actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    .success-body {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 8px 0;
+    }
+
+    .success-headline {
+      color: var(--success, #10b981);
+      font-weight: 700;
+      font-size: 0.98rem;
+    }
+
+    .success-sub {
+      color: var(--text-muted);
+      font-size: 0.86rem;
+    }
+
+    .success-actions {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    .public-link-copy-box {
+      display: flex;
+      gap: 8px;
+      margin-top: 6px;
+    }
   `]
 })
 export class CreateTripComponent implements OnInit {
@@ -1612,136 +1636,127 @@ export class CreateTripComponent implements OnInit {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private toast = inject(ToastService);
+  private destroyRef = inject(DestroyRef);
+  private cdr = inject(ChangeDetectorRef);
 
   isEditMode = signal<boolean>(false);
   editTripId: string | null = null;
+  isPublishedTrip = false;
 
-  // Basic Details
-  tripCode = '#0010';
+  // Preview & Publish Success Modals
+  showPreviewModal = false;
+  showPublishSuccessModal = false;
+  publishing = false;
+  publishValidationErrors: string[] = [];
+  publishedTripId = '';
+  publishedTripCode = '';
+  publishedPublicUrl = '';
+
+  // Trip Core Details (No arbitrary defaults; placeholders guide user input)
+  tripCode = '';
   tripName = '';
-  category = 'Family Trip';
+  category = '';
   status = 'Draft';
   thumbnailUrl = '';
   origin = '';
   destination = '';
   via = '';
-  startDateTime = '2026-12-20T08:00';
-  endDateTime = '2026-12-23T18:00';
-  duration = '3D 2N';
-  totalSeats = 40;
-  foodInfo = 'With Food and Snacks';
-  pickupDrop = 'Available with extra charges';
+  @ViewChildren(ValidDateDirective) dateDirectives?: QueryList<ValidDateDirective>;
+
+  startDateTime = '';
+  endDateTime = '';
+  lastBookingDate = '';
+  startDateRelationError = '';
+  endDateRelationError = '';
+  lastBookingDateRelationError = '';
+  duration = '';
+  totalSeats: number | null = null;
+  foodInfo = '';
+  pickupDrop = '';
   description = '';
 
-  // Autocomplete Suggestions
   locationSuggestions: string[] = [
     'Tirunelveli', 'Kochi', 'Munnar', 'Ooty', 'Kodaikanal',
     'Coimbatore', 'Madurai', 'Theni', 'Wayanad', 'Alleppey',
-    'Bangalore', 'Chennai', 'Goa', 'Bali'
+    'Bangalore', 'Chennai', 'Goa', 'Meghalaya'
   ];
 
   // Pricing
-  adultSpends = 5000;
-  adultMargin = 1500;
-  adultPrice = 6500;
-  childSpends = 3000;
-  childMargin = 1000;
-  childPrice = 4000;
-
-  // Selectors State
-  availableMembers: MemberItem[] = [];
-  availableResources: ResourceItem[] = [];
-  selectedMemberIds: string[] = [];
-  selectedResourceIds: string[] = [];
-
-  // Filter & Search Controls
-  memberSearchQuery = '';
-  memberRoleFilter = 'All';
-  resourceSearchQuery = '';
-  resourceTypeFilter = 'All';
-  resourceOwnershipFilter = 'All';
+  adultSpends: number | null = null;
+  adultMargin: number | null = null;
+  adultPrice = 0;
+  childSpends: number | null = null;
+  childMargin: number | null = null;
+  childPrice = 0;
 
   // Dynamic Custom Fields
   tripCustomFields: CustomField[] = [];
   customFieldValues: Record<string, any> = {};
 
-  // Itinerary Days & Inline Schedules
+  // Itinerary Days & Schedules (Starts with Day 1 only)
   itineraryDays: EditableDay[] = [
     {
       dayNumber: 1,
-      title: 'Day 1: Departure & Journey',
-      dayDate: '2026-12-20T08:00:00Z',
-      items: [
-        { timeString: '08:00', activity: 'Departure from Origin Hub', activityType: 'Transit', status: 'Scheduled', location: 'Main Hub' },
-        { timeString: '13:00', activity: 'Buffet Lunch & Rest Stop', activityType: 'Meal', status: 'Scheduled', location: 'Highway Resort' }
-      ]
-    },
-    {
-      dayNumber: 2,
-      title: 'Day 2: Exploration & Sightseeing',
-      dayDate: '2026-12-21T09:00:00Z',
-      items: [
-        { timeString: '09:00', activity: 'Morning Viewpoint & Tea Museum', activityType: 'Sightseeing', status: 'Scheduled', location: 'Tea Estate' },
-        { timeString: '15:30', activity: 'Lake Boating & Adventure Activities', activityType: 'Leisure', status: 'Scheduled', location: 'Boating Lake' }
-      ]
-    },
-    {
-      dayNumber: 3,
-      title: 'Day 3: Return & Drop',
-      dayDate: '2026-12-22T10:00:00Z',
-      items: [
-        { timeString: '18:00', activity: 'Return to Destination Drop Point', activityType: 'Transit', status: 'Scheduled', location: 'Drop point' }
-      ]
+      title: '',
+      dayDate: '',
+      items: []
     }
   ];
 
-  // Inline Schedule Creation Form
+  // Inline Schedule Edit State
+  editingScheduleKey: string | null = null;
+  editSchedDraft: EditableScheduleItem = {
+    timeString: DEFAULT_INLINE_TIME,
+    activity: '',
+    activityType: DEFAULT_INLINE_TYPE,
+    status: DEFAULT_INLINE_STATUS,
+    location: '',
+    notes: '',
+    sortOrder: 0
+  };
+
+  // Inline Schedule Creation State
   activeInlineDayIndex: number | null = null;
-  inlineTime = '10:00';
+  inlineTime = DEFAULT_INLINE_TIME;
   inlineActivity = '';
-  inlineType = 'Sightseeing';
-  inlineStatus = 'Scheduled';
+  inlineType = DEFAULT_INLINE_TYPE;
   inlineLocation = '';
   inlineNotes = '';
 
-  // Delete Day Confirmation
-  showDeleteDayModal = false;
-  dayToDeleteIndex: number | null = null;
+  // Reusable Confirmation Dialog State
+  confirmState: ConfirmDialogState = {
+    open: false,
+    title: '',
+    message: '',
+    confirmLabel: 'Confirm',
+    cancelLabel: 'Cancel',
+    variant: 'danger',
+    action: null
+  };
 
   ngOnInit() {
-    this.loadSelectors();
     this.loadCustomFields();
 
-    this.route.params.subscribe(params => {
-      if (params['id']) {
-        this.isEditMode.set(true);
-        this.editTripId = params['id'];
-        this.loadTripForEdit(params['id']);
-      }
-    });
-  }
-
-  loadSelectors() {
-    this.api.getMembers({}).subscribe({
-      next: res => {
-        this.availableMembers = Array.isArray(res) ? res : ((res as any)?.items || []);
-      },
-      error: err => console.error('Failed to load team members:', err)
-    });
-
-    this.api.getResources({ pageSize: 100 }).subscribe({
-      next: res => {
-        this.availableResources = res?.items || (Array.isArray(res) ? res : []);
-      },
-      error: err => console.error('Failed to load resources:', err)
-    });
+    this.route.params
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(params => {
+        if (params['id']) {
+          this.isEditMode.set(true);
+          this.editTripId = params['id'];
+          this.loadTripForEdit(params['id']);
+        }
+      });
   }
 
   loadCustomFields() {
-    this.api.getCustomFields('Trip').subscribe({
-      next: fields => this.tripCustomFields = fields || [],
-      error: err => console.error('Failed to load custom fields:', err)
-    });
+    this.api.getCustomFields('Trip')
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: fields => {
+          this.tripCustomFields = fields || [];
+          this.cdr.markForCheck();
+        }
+      });
   }
 
   parseOptions(json?: string): string[] {
@@ -1754,170 +1769,86 @@ export class CreateTripComponent implements OnInit {
     }
   }
 
-  // Team Selection & Filter Logic
-  getRoleIcon(role?: string): string {
-    const r = (role || '').toLowerCase();
-    if (r.includes('driver')) return '🚗';
-    if (r.includes('guider') || r.includes('guide')) return '🧭';
-    if (r.includes('staff')) return '💼';
-    if (r.includes('helper')) return '🛠️';
-    return '👤';
-  }
-
-  getMemberName(id: string): string {
-    const m = this.availableMembers.find(x => x.id === id);
-    return m ? `${m.fullName}` : id;
-  }
-
-  getMemberRole(id: string): string {
-    const m = this.availableMembers.find(x => x.id === id);
-    return m ? m.role : '';
-  }
-
-  filteredMembers(): MemberItem[] {
-    return this.availableMembers.filter(m => {
-      const matchesRole = this.memberRoleFilter === 'All' || m.role?.toLowerCase() === this.memberRoleFilter.toLowerCase();
-      const q = this.memberSearchQuery.toLowerCase().trim();
-      const matchesSearch = !q ||
-        m.fullName?.toLowerCase().includes(q) ||
-        m.memberCode?.toLowerCase().includes(q) ||
-        m.role?.toLowerCase().includes(q) ||
-        m.mobileNo?.includes(q);
-      return matchesRole && matchesSearch;
-    });
-  }
-
-  isMemberSelected(id: string): boolean {
-    return this.selectedMemberIds.includes(id);
-  }
-
-  toggleMemberSelection(id: string) {
-    if (this.selectedMemberIds.includes(id)) {
-      this.selectedMemberIds = this.selectedMemberIds.filter(x => x !== id);
-    } else {
-      this.selectedMemberIds = [...this.selectedMemberIds, id];
-    }
-  }
-
-  // Resource Selection & Filter Logic
-  getResourceIcon(type?: string): string {
-    const t = (type || '').toLowerCase();
-    if (t.includes('vehicle')) return '🚗';
-    if (t.includes('hotel') || t.includes('resort')) return '🏨';
-    if (t.includes('restaurant') || t.includes('food')) return '🍽️';
-    if (t.includes('lodge') || t.includes('cottage')) return '🏡';
-    return '📦';
-  }
-
-  getResourceName(id: string): string {
-    const r = this.availableResources.find(x => x.id === id);
-    return r ? `${r.name}` : id;
-  }
-
-  getResourceType(id: string): string {
-    const r = this.availableResources.find(x => x.id === id);
-    return r ? (r.resourceTypeKey || r.resourceTypeName || '') : '';
-  }
-
-  filteredResources(): ResourceItem[] {
-    return this.availableResources.filter(r => {
-      const typeStr = r.resourceTypeKey || r.resourceTypeName || '';
-      const matchesType = this.resourceTypeFilter === 'All' ||
-        (typeStr && typeStr.toLowerCase().includes(this.resourceTypeFilter.toLowerCase().replace(/s$/, '')));
-      const matchesOwnership = this.resourceOwnershipFilter === 'All' ||
-        r.ownership?.toLowerCase() === this.resourceOwnershipFilter.toLowerCase();
-      const q = this.resourceSearchQuery.toLowerCase().trim();
-      const matchesSearch = !q ||
-        r.name?.toLowerCase().includes(q) ||
-        r.code?.toLowerCase().includes(q) ||
-        (r.identificationNo && r.identificationNo.toLowerCase().includes(q)) ||
-        (r.partnerName && r.partnerName.toLowerCase().includes(q));
-      return matchesType && matchesOwnership && matchesSearch;
-    });
-  }
-
-  isResourceSelected(id: string): boolean {
-    return this.selectedResourceIds.includes(id);
-  }
-
-  toggleResourceSelection(id: string) {
-    if (this.selectedResourceIds.includes(id)) {
-      this.selectedResourceIds = this.selectedResourceIds.filter(x => x !== id);
-    } else {
-      this.selectedResourceIds = [...this.selectedResourceIds, id];
-    }
-  }
-
   loadTripForEdit(id: string) {
-    this.api.getTripById(id).subscribe({
-      next: trip => {
-        this.tripCode = trip.tripCode;
-        this.tripName = trip.name;
-        this.thumbnailUrl = trip.thumbnailUrl || '';
-        this.status = trip.status || 'Draft';
-        this.category = trip.category;
-        this.origin = trip.origin;
-        this.destination = trip.destination;
-        this.via = trip.via || '';
-        this.startDateTime = trip.startDateTime.substring(0, 16);
-        this.endDateTime = trip.endDateTime.substring(0, 16);
-        this.duration = trip.duration;
-        this.totalSeats = trip.totalSeats;
-        this.foodInfo = trip.foodInfo;
-        this.pickupDrop = trip.pickupDrop;
-        this.description = trip.description || '';
-        this.adultSpends = trip.adultSpends;
-        this.adultMargin = trip.adultMargin;
-        this.adultPrice = trip.adultPrice;
-        this.childSpends = trip.childSpends;
-        this.childMargin = trip.childMargin;
-        this.childPrice = trip.childPrice;
-
-        // Populate Assigned Team & Resources
-        if (trip.assignedTeamMemberIds && trip.assignedTeamMemberIds.length > 0) {
-          this.selectedMemberIds = [...trip.assignedTeamMemberIds];
-        } else if (trip.teamMembers && trip.teamMembers.length > 0) {
-          this.selectedMemberIds = trip.teamMembers.map(m => m.memberId);
-        }
-
-        if (trip.assignedResourceIds && trip.assignedResourceIds.length > 0) {
-          this.selectedResourceIds = [...trip.assignedResourceIds];
-        } else if (trip.resources && trip.resources.length > 0) {
-          this.selectedResourceIds = trip.resources.map(r => r.resourceId);
-        }
-
-        // Custom Fields
-        if (trip.customFieldsJson) {
-          try {
-            this.customFieldValues = JSON.parse(trip.customFieldsJson);
-          } catch {
-            this.customFieldValues = {};
+    this.api.getTripById(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: trip => {
+          if (trip.status === 'Completed') {
+            this.toast.error('Completed trips cannot be edited. Use Clone Trip instead.');
+            this.router.navigate(['/trips', trip.id]);
+            return;
           }
-        }
+          this.tripCode = trip.tripCode;
+          this.tripName = trip.name;
+          this.thumbnailUrl = trip.thumbnailUrl || '';
+          this.status = trip.status || 'Draft';
+          this.isPublishedTrip = trip.isPublished;
+          this.category = trip.category;
+          this.origin = trip.origin;
+          this.destination = trip.destination;
+          this.via = trip.via || '';
+          this.startDateTime = trip.startDateTime.substring(0, 16);
+          this.endDateTime = trip.endDateTime.substring(0, 16);
+          this.lastBookingDate = trip.lastBookingDate ? trip.lastBookingDate.substring(0, 10) : trip.startDateTime.substring(0, 10);
+          this.duration = trip.duration;
+          this.totalSeats = trip.totalSeats;
+          this.foodInfo = trip.foodInfo;
+          this.pickupDrop = trip.pickupDrop;
+          this.description = trip.description || '';
+          this.adultSpends = trip.adultSpends;
+          this.adultMargin = trip.adultMargin;
+          this.adultPrice = trip.adultPrice;
+          this.childSpends = trip.childSpends;
+          this.childMargin = trip.childMargin;
+          this.childPrice = trip.childPrice;
 
-        // Days & Schedules
-        if (trip.days && trip.days.length > 0) {
-          this.itineraryDays = trip.days.map(d => ({
-            id: d.id,
-            dayNumber: d.dayNumber,
-            title: d.title || `Day ${d.dayNumber}`,
-            dayDate: d.dayDate,
-            items: (d.schedules || []).map(s => ({
-              id: s.id,
-              timeString: s.timeString,
-              activity: s.activity,
-              description: s.description,
-              origin: s.origin,
-              destination: s.destination,
-              activityType: s.activityType || 'Sightseeing',
-              status: s.status || 'Scheduled',
-              location: s.location,
-              notes: s.notes
-            }))
-          }));
+          if (trip.customFieldsJson) {
+            try {
+              this.customFieldValues = JSON.parse(trip.customFieldsJson);
+            } catch {
+              this.customFieldValues = {};
+            }
+          }
+
+          if (trip.days && trip.days.length > 0) {
+            this.itineraryDays = trip.days.map(d => ({
+              id: d.id,
+              dayNumber: d.dayNumber,
+              title: d.title || `Day ${d.dayNumber}`,
+              dayDate: d.dayDate,
+              items: (d.schedules || []).map((s, idx) => ({
+                id: s.id,
+                timeString: this.normalizeTimeForInput(s.timeString),
+                activity: s.activity,
+                description: s.description,
+                origin: s.origin,
+                destination: s.destination,
+                activityType: s.activityType || DEFAULT_INLINE_TYPE,
+                status: s.status || DEFAULT_INLINE_STATUS,
+                location: s.location,
+                notes: s.notes,
+                sortOrder: s.sortOrder ?? idx
+              }))
+            }));
+          }
+          this.cdr.markForCheck();
         }
-      }
-    });
+      });
+  }
+
+  private normalizeTimeForInput(raw?: string): string {
+    if (!raw) return DEFAULT_INLINE_TIME;
+    const trimmed = raw.trim();
+    if (/^\d{2}:\d{2}$/.test(trimmed)) return trimmed;
+    const match = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(trimmed);
+    if (!match) return DEFAULT_INLINE_TIME;
+    let hours = parseInt(match[1], 10);
+    const mins = match[2];
+    const period = match[3].toUpperCase();
+    if (period === 'PM' && hours < 12) hours += 12;
+    if (period === 'AM' && hours === 12) hours = 0;
+    return `${hours.toString().padStart(2, '0')}:${mins}`;
   }
 
   calcAdultTotal() {
@@ -1928,14 +1859,116 @@ export class CreateTripComponent implements OnInit {
     this.childPrice = (Number(this.childSpends) || 0) + (Number(this.childMargin) || 0);
   }
 
+  private formatLocalDate(d: Date): string {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  todayDateStr(): string {
+    return this.formatLocalDate(new Date());
+  }
+
+  todayDateTimeStr(): string {
+    return `${this.todayDateStr()}T00:00`;
+  }
+
+  maxLastBookingDate(): string {
+    if (!this.startDateTime) return '';
+    const start = new Date(this.startDateTime);
+    if (isNaN(start.getTime())) return '';
+    const prev = new Date(start.getFullYear(), start.getMonth(), start.getDate() - 1);
+    return this.formatLocalDate(prev);
+  }
+
+  onLastBookingDateChanged(_event?: Event) {
+    this.validateDateRelationships(true);
+  }
+
+  validateDateRelationships(forceShow = false): boolean {
+    this.startDateRelationError = '';
+    this.endDateRelationError = '';
+    this.lastBookingDateRelationError = '';
+
+    const startParsed = parseStrictDateTimeLocal(this.startDateTime);
+    const endParsed = parseStrictDateTimeLocal(this.endDateTime);
+    const lbdParsed = parseStrictDateOnly(this.lastBookingDate);
+
+    if (this.startDateTime && !startParsed && forceShow) {
+      this.startDateRelationError = 'Please enter a valid Start Date & Time.';
+    }
+    if (this.endDateTime && !endParsed && forceShow) {
+      this.endDateRelationError = 'Please enter a valid End Date & Time.';
+    } else if (startParsed && endParsed && endParsed.localDate <= startParsed.localDate) {
+      this.endDateRelationError = 'End Date & Time must be after Start Date & Time.';
+    }
+
+    if (this.lastBookingDate && !lbdParsed && forceShow) {
+      this.lastBookingDateRelationError = 'Please enter a valid Last Booking Date.';
+    } else if (lbdParsed && startParsed) {
+      const maxAllowed = this.maxLastBookingDate();
+      if (maxAllowed && lbdParsed.iso > maxAllowed) {
+        this.lastBookingDateRelationError = 'Last Booking Date must be strictly before Trip Start Date.';
+      }
+    }
+
+    this.cdr.markForCheck();
+    return !this.startDateRelationError && !this.endDateRelationError && !this.lastBookingDateRelationError;
+  }
+
+  private validateAllDatesBeforeSubmit(): boolean {
+    const relValid = this.validateDateRelationships(true);
+    let firstError: string | null = null;
+    this.dateDirectives?.forEach((dir) => {
+      const err = dir.evaluate(true);
+      if (err && !firstError) firstError = err;
+    });
+    if (!firstError && !relValid) {
+      firstError = this.startDateRelationError || this.endDateRelationError || this.lastBookingDateRelationError;
+    }
+    if (firstError) {
+      this.toast.error(firstError);
+      setTimeout(() => {
+        const firstInvalid = document.querySelector<HTMLElement>('.global-date-invalid');
+        if (firstInvalid) {
+          firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          firstInvalid.focus();
+        }
+      });
+      return false;
+    }
+    return true;
+  }
+
   onDatesChanged() {
-    if (this.startDateTime && this.endDateTime) {
-      const start = new Date(this.startDateTime);
-      const end = new Date(this.endDateTime);
-      const diffMs = end.getTime() - start.getTime();
-      const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-      if (diffDays > 0) {
-        this.duration = `${diffDays}D ${Math.max(1, diffDays - 1)}N`;
+    this.validateDateRelationships(true);
+    if (this.startDateTime) {
+      const startParsed = parseStrictDateTimeLocal(this.startDateTime);
+      if (startParsed) {
+        const start = startParsed.localDate;
+        // Derive itinerary day dates from Start Date
+        this.itineraryDays = this.itineraryDays.map((day, idx) => {
+          const shifted = new Date(start.getFullYear(), start.getMonth(), start.getDate() + idx);
+          return { ...day, dayDate: shifted.toISOString() };
+        });
+
+        const endParsed = parseStrictDateTimeLocal(this.endDateTime);
+        if (endParsed) {
+          const diffMs = endParsed.localDate.getTime() - start.getTime();
+          const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+          if (diffDays > 0) {
+            this.duration = `${diffDays}D ${Math.max(1, diffDays - 1)}N`;
+            if (this.itineraryDays.length > diffDays) {
+              this.itineraryDays = this.itineraryDays.slice(0, diffDays);
+              this.toast.info(`Itinerary adjusted to ${diffDays} day(s) to match trip duration.`);
+            }
+          }
+        }
+
+        if (this.isEditMode()) {
+          this.toast.info('Itinerary day dates updated to match Start Date.');
+        }
       }
     }
   }
@@ -1950,82 +1983,298 @@ export class CreateTripComponent implements OnInit {
     }
   }
 
-  onFileSelected(event: any) {
-    const file: File = event.target.files[0];
+  resolveAssetUrl(url?: string): string {
+    return this.api.resolveAssetUrl(url);
+  }
+
+  onFileSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
     if (file) {
-      this.api.uploadFile(file, 'thumbnails').subscribe({
-        next: res => {
-          this.thumbnailUrl = res.fileUrl;
-          this.toast.success('Cover image uploaded successfully.');
-        }
-      });
+      this.api.uploadFile(file, 'thumbnails')
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: res => {
+            this.thumbnailUrl = res.fileUrl;
+            this.toast.success('Thumbnail uploaded successfully.');
+            this.cdr.markForCheck();
+          },
+          error: () => {
+            this.cdr.markForCheck();
+          }
+        });
     }
   }
 
+  // =========================================================================
   // Itinerary Day Operations
+  // =========================================================================
+  maxItineraryDays(): number | null {
+    const startParsed = parseStrictDateTimeLocal(this.startDateTime);
+    const endParsed = parseStrictDateTimeLocal(this.endDateTime);
+    if (startParsed && endParsed && endParsed.localDate > startParsed.localDate) {
+      const diffMs = endParsed.localDate.getTime() - startParsed.localDate.getTime();
+      const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+      if (diffDays > 0) return diffDays;
+    }
+    const m = /^(\d+)/.exec((this.duration || '').trim());
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (n > 0) return n;
+    }
+    return null;
+  }
+
   addItineraryDay() {
+    const maxDays = this.maxItineraryDays();
+    if (maxDays !== null && this.itineraryDays.length >= maxDays) {
+      this.toast.error(`Trip duration is ${maxDays} day(s). You can only add up to ${maxDays} itinerary day(s).`);
+      return;
+    }
+
     const nextDay = this.itineraryDays.length + 1;
-    const baseDate = new Date(this.startDateTime || Date.now());
-    baseDate.setDate(baseDate.getDate() + (nextDay - 1));
+    let dayDateIso = '';
+    if (this.startDateTime) {
+      const start = new Date(this.startDateTime);
+      if (!isNaN(start.getTime())) {
+        const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + (nextDay - 1));
+        dayDateIso = d.toISOString();
+      }
+    }
 
-    this.itineraryDays.push({
-      dayNumber: nextDay,
-      title: `Day ${nextDay}`,
-      dayDate: baseDate.toISOString(),
-      items: []
-    });
-
-    this.toast.success(`Day ${nextDay} added to itinerary.`);
+    this.itineraryDays = [
+      ...this.itineraryDays,
+      {
+        dayNumber: nextDay,
+        title: '',
+        dayDate: dayDateIso,
+        items: []
+      }
+    ];
   }
 
-  confirmDeleteDay(index: number) {
-    this.dayToDeleteIndex = index;
-    this.showDeleteDayModal = true;
-  }
+  onDayDrop(event: CdkDragDrop<EditableDay[]>) {
+    if (event.previousIndex === event.currentIndex) return;
 
-  executeDeleteDay() {
-    if (this.dayToDeleteIndex === null) return;
-    this.itineraryDays.splice(this.dayToDeleteIndex, 1);
-
-    // Renumber days sequentially
-    this.itineraryDays.forEach((day, idx) => {
+    const updated = [...this.itineraryDays];
+    moveItemInArray(updated, event.previousIndex, event.currentIndex);
+    const start = this.startDateTime ? new Date(this.startDateTime) : null;
+    updated.forEach((day, idx) => {
       day.dayNumber = idx + 1;
-      if (day.title.startsWith('Day ')) {
-        day.title = `Day ${idx + 1}`;
+      if (start && !isNaN(start.getTime())) {
+        day.dayDate = new Date(start.getFullYear(), start.getMonth(), start.getDate() + idx).toISOString();
       }
     });
+    this.itineraryDays = updated;
+    this.editingScheduleKey = null;
+    this.toast.success('Itinerary day order updated.');
+  }
 
-    this.showDeleteDayModal = false;
-    this.dayToDeleteIndex = null;
+  startEditSchedule(dayIndex: number, itemIndex: number) {
+    const item = this.itineraryDays[dayIndex].items[itemIndex];
+    this.editSchedDraft = { ...item };
+    this.editingScheduleKey = `${dayIndex}-${itemIndex}`;
+  }
+
+  cancelEditSchedule() {
+    this.editingScheduleKey = null;
+  }
+
+  saveEditSchedule(dayIndex: number, itemIndex: number) {
+    if (!this.editSchedDraft.activity?.trim()) {
+      this.toast.error('Schedule title is required.');
+      return;
+    }
+    const day = this.itineraryDays[dayIndex];
+    const updatedItem: EditableScheduleItem = {
+      ...day.items[itemIndex],
+      timeString: this.editSchedDraft.timeString || DEFAULT_INLINE_TIME,
+      activity: this.editSchedDraft.activity.trim(),
+      activityType: this.editSchedDraft.activityType || DEFAULT_INLINE_TYPE,
+      location: this.editSchedDraft.location?.trim() || '',
+      notes: this.editSchedDraft.notes?.trim() || ''
+    };
+    day.items = day.items.map((it, idx) => idx === itemIndex ? updatedItem : it);
+    this.editingScheduleKey = null;
+
+    if (this.isEditMode() && this.editTripId && updatedItem.id) {
+      this.api.updateSchedule(this.editTripId, updatedItem.id, {
+        dayNumber: day.dayNumber,
+        dayDate: day.dayDate || new Date().toISOString(),
+        timeString: updatedItem.timeString,
+        activity: updatedItem.activity,
+        activityType: updatedItem.activityType,
+        status: updatedItem.status,
+        location: updatedItem.location,
+        notes: updatedItem.notes,
+        sortOrder: updatedItem.sortOrder
+      }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: () => this.toast.success('Schedule updated.'),
+      });
+    } else {
+      this.toast.success('Schedule updated.');
+    }
+  }
+
+  requestDeleteDay(index: number) {
+    const day = this.itineraryDays[index];
+    const scheduleCount = day.items.length;
+    this.openConfirmDialog({
+      title: `Delete Day ${day.dayNumber}`,
+      message: `Are you sure you want to delete Day ${day.dayNumber}?`,
+      warningText: scheduleCount > 0
+        ? `This day contains ${scheduleCount} scheduled item(s) that will also be permanently removed.`
+        : undefined,
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      variant: 'danger',
+      action: () => this.executeDeleteDay(index)
+    });
+  }
+
+  private executeDeleteDay(index: number) {
+    if (this.activeInlineDayIndex === index) {
+      this.closeInlineScheduleForm();
+    } else if (this.activeInlineDayIndex !== null && this.activeInlineDayIndex > index) {
+      this.activeInlineDayIndex--;
+    }
+
+    const updated = this.itineraryDays.filter((_, idx) => idx !== index);
+    updated.forEach((day, idx) => {
+      day.dayNumber = idx + 1;
+    });
+    this.itineraryDays = updated;
     this.toast.success('Day removed from itinerary.');
   }
 
-  moveDay(index: number, delta: number) {
-    const target = index + delta;
-    if (target < 0 || target >= this.itineraryDays.length) return;
+  // =========================================================================
+  // Drag & Drop Schedule Reordering (Manual User-Controlled Sequence)
+  // =========================================================================
+  onScheduleDrop(dayIndex: number, event: CdkDragDrop<EditableScheduleItem[]>) {
+    if (event.previousIndex === event.currentIndex) return;
 
-    const temp = this.itineraryDays[index];
-    this.itineraryDays[index] = this.itineraryDays[target];
-    this.itineraryDays[target] = temp;
+    const day = this.itineraryDays[dayIndex];
+    const updatedItems = [...day.items];
+    moveItemInArray(updatedItems, event.previousIndex, event.currentIndex);
+    updatedItems.forEach((item, idx) => {
+      item.sortOrder = idx;
+    });
+    day.items = updatedItems;
 
-    this.itineraryDays.forEach((day, idx) => {
-      day.dayNumber = idx + 1;
+    // Persist once on drop completion if trip & schedules already exist in DB
+    if (this.isEditMode() && this.editTripId) {
+      const persistedItems = updatedItems
+        .filter(item => !!item.id)
+        .map(item => ({ scheduleId: item.id!, sortOrder: item.sortOrder }));
+
+      if (persistedItems.length > 0) {
+        this.api.reorderSchedules(this.editTripId, persistedItems)
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe({
+            next: () => this.toast.success('Schedule order updated.')
+          });
+      }
+    }
+  }
+
+  // =========================================================================
+  // Delete Schedule (With Confirmation)
+  // =========================================================================
+  requestDeleteSchedule(dayIndex: number, itemIndex: number) {
+    const item = this.itineraryDays[dayIndex].items[itemIndex];
+    const label = item.activity?.trim() ? `"${item.activity.trim()}"` : 'this schedule';
+
+    this.openConfirmDialog({
+      title: 'Delete Schedule',
+      message: `Are you sure you want to delete ${label}? This action cannot be undone.`,
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      variant: 'danger',
+      action: () => this.executeDeleteSchedule(dayIndex, itemIndex)
     });
   }
 
-  // Inline Schedule Form
+  private executeDeleteSchedule(dayIndex: number, itemIndex: number) {
+    const day = this.itineraryDays[dayIndex];
+    const item = day.items[itemIndex];
+    const updatedItems = day.items.filter((_, idx) => idx !== itemIndex);
+    updatedItems.forEach((sched, idx) => {
+      sched.sortOrder = idx;
+    });
+    day.items = updatedItems;
+
+    if (this.isEditMode() && this.editTripId && item.id) {
+      this.api.deleteSchedule(this.editTripId, item.id)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: () => this.toast.success('Schedule deleted.')
+        });
+    } else {
+      this.toast.success('Schedule removed.');
+    }
+  }
+
+  // =========================================================================
+  // Inline Schedule Form & Unsaved Close Confirmation
+  // =========================================================================
   openInlineScheduleForm(dayIndex: number) {
+    if (this.activeInlineDayIndex !== null && this.activeInlineDayIndex !== dayIndex && this.hasUnsavedScheduleChanges()) {
+      this.openConfirmDialog({
+        title: 'Discard unsaved changes?',
+        message: 'You have unsaved schedule details. Do you want to discard them and switch days?',
+        confirmLabel: 'Discard',
+        cancelLabel: 'Keep Editing',
+        variant: 'warning',
+        action: () => this.activateInlineScheduleForm(dayIndex)
+      });
+      return;
+    }
+
+    this.activateInlineScheduleForm(dayIndex);
+  }
+
+  private activateInlineScheduleForm(dayIndex: number) {
     this.activeInlineDayIndex = dayIndex;
-    this.inlineTime = '10:00';
+    this.inlineTime = DEFAULT_INLINE_TIME;
     this.inlineActivity = '';
-    this.inlineType = 'Sightseeing';
-    this.inlineStatus = 'Scheduled';
+    this.inlineType = DEFAULT_INLINE_TYPE;
     this.inlineLocation = '';
     this.inlineNotes = '';
   }
 
-  closeInlineScheduleForm() {
+  hasUnsavedScheduleChanges(): boolean {
+    return (
+      this.inlineActivity.trim().length > 0 ||
+      this.inlineLocation.trim().length > 0 ||
+      this.inlineNotes.trim().length > 0 ||
+      this.inlineTime !== DEFAULT_INLINE_TIME ||
+      this.inlineType !== DEFAULT_INLINE_TYPE
+    );
+  }
+
+  requestCloseInlineScheduleForm() {
+    if (!this.hasUnsavedScheduleChanges()) {
+      this.closeInlineScheduleForm();
+      return;
+    }
+
+    this.openConfirmDialog({
+      title: 'Discard unsaved changes?',
+      message: 'You have entered schedule details that have not been saved yet.',
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep Editing',
+      variant: 'warning',
+      action: () => this.closeInlineScheduleForm()
+    });
+  }
+
+  private closeInlineScheduleForm() {
     this.activeInlineDayIndex = null;
+    this.inlineActivity = '';
+    this.inlineLocation = '';
+    this.inlineNotes = '';
+    this.inlineTime = DEFAULT_INLINE_TIME;
+    this.inlineType = DEFAULT_INLINE_TYPE;
   }
 
   commitInlineSchedule(dayIndex: number) {
@@ -2034,30 +2283,136 @@ export class CreateTripComponent implements OnInit {
       return;
     }
 
-    this.itineraryDays[dayIndex].items.push({
+    const day = this.itineraryDays[dayIndex];
+    const nextSortOrder = day.items.length;
+
+    const newItem: EditableScheduleItem = {
       timeString: this.inlineTime,
       activity: this.inlineActivity.trim(),
       activityType: this.inlineType,
-      status: this.inlineStatus,
-      location: this.inlineLocation.trim(),
-      notes: this.inlineNotes.trim()
-    });
+      status: DEFAULT_INLINE_STATUS,
+      location: this.inlineLocation.trim() || undefined,
+      notes: this.inlineNotes.trim() || undefined,
+      sortOrder: nextSortOrder
+    };
 
-    this.closeInlineScheduleForm();
-    this.toast.success('Schedule item added.');
+    if (this.isEditMode() && this.editTripId) {
+      this.api.addSchedule(this.editTripId, {
+        dayId: day.id,
+        dayNumber: day.dayNumber,
+        dayDate: day.dayDate,
+        timeString: newItem.timeString,
+        activity: newItem.activity,
+        activityType: newItem.activityType,
+        status: newItem.status,
+        location: newItem.location,
+        notes: newItem.notes,
+        sortOrder: newItem.sortOrder
+      })
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: saved => {
+            newItem.id = saved.id;
+            day.items = [...day.items, newItem];
+            this.closeInlineScheduleForm();
+            this.toast.success('Schedule added.');
+            this.cdr.markForCheck();
+          }
+        });
+    } else {
+      day.items = [...day.items, newItem];
+      this.closeInlineScheduleForm();
+      this.toast.success('Schedule added.');
+    }
   }
 
-  removeScheduleItem(dayIndex: number, itemIndex: number) {
-    this.itineraryDays[dayIndex].items.splice(itemIndex, 1);
+  // =========================================================================
+  // Reusable Confirmation Dialog Helpers
+  // =========================================================================
+  private openConfirmDialog(config: Omit<ConfirmDialogState, 'open'>) {
+    this.confirmState = { ...config, open: true };
   }
 
-  saveTrip(targetStatus: string) {
+  closeConfirmDialog() {
+    this.confirmState = { ...this.confirmState, open: false, action: null };
+  }
+
+  handleConfirmAction() {
+    const fn = this.confirmState.action;
+    this.closeConfirmDialog();
+    if (fn) {
+      fn();
+    }
+  }
+
+  // =========================================================================
+  // Preview, Publish Validation & Publish Success (Phases 3, 4, 5)
+  // =========================================================================
+  openPreviewModal() {
+    this.validateAllDatesBeforeSubmit();
+    this.publishValidationErrors = this.getPublishValidationErrors();
+    this.showPreviewModal = true;
+  }
+
+  getPublishValidationErrors(): string[] {
+    const errors: string[] = [];
+    if (!this.tripName.trim()) errors.push('Trip Name is required.');
+    if (!this.origin.trim()) errors.push('Origin is required.');
+    if (!this.destination.trim()) errors.push('Destination is required.');
+    if (!this.startDateTime || !this.endDateTime || new Date(this.endDateTime) <= new Date(this.startDateTime)) {
+      errors.push('End Date & Time must be after Start Date & Time.');
+    }
+    const maxLbd = this.maxLastBookingDate();
+    if (this.lastBookingDate && maxLbd && this.lastBookingDate > maxLbd) {
+      errors.push('Last Booking Date must be strictly before Trip Start Date.');
+    }
+    if (!this.totalSeats || this.totalSeats <= 0) errors.push('Total Seats must be greater than 0.');
+    if (this.adultPrice <= 0) errors.push('Adult Price must be greater than 0.');
+    if (!this.itineraryDays.length) errors.push('At least 1 Itinerary Day is required.');
+    return errors;
+  }
+
+  confirmPublishFromPreview() {
+    this.publishValidationErrors = this.getPublishValidationErrors();
+    if (this.publishValidationErrors.length > 0) {
+      this.toast.error('Please fix validation errors before publishing.');
+      return;
+    }
+    this.saveTrip('Upcoming', true);
+  }
+
+  goToTripDetails() {
+    this.showPublishSuccessModal = false;
+    if (this.publishedTripId) {
+      this.router.navigate(['/trips', this.publishedTripId]);
+    }
+  }
+
+  copyPublicUrl() {
+    if (this.publishedPublicUrl) {
+      navigator.clipboard.writeText(this.publishedPublicUrl);
+      this.toast.success('Public booking link copied to clipboard!');
+    }
+  }
+
+  // =========================================================================
+  // Save / Publish Trip
+  // =========================================================================
+  saveTrip(targetStatus: string, fromPreview = false) {
+    if (!this.validateAllDatesBeforeSubmit()) {
+      return;
+    }
     if (!this.tripName.trim()) {
       this.toast.error('Trip Name is required.');
       return;
     }
     if (!this.origin.trim() || !this.destination.trim()) {
       this.toast.error('Origin and Destination are required.');
+      return;
+    }
+    const maxLbd = this.maxLastBookingDate();
+    if (this.lastBookingDate && maxLbd && this.lastBookingDate > maxLbd) {
+      this.toast.error('Last Booking Date must be strictly before the Trip Start Date.');
       return;
     }
 
@@ -2076,7 +2431,7 @@ export class CreateTripComponent implements OnInit {
         dayDate: dayDate.toISOString()
       });
 
-      day.items.forEach(item => {
+      day.items.forEach((item, sIdx) => {
         schedulesPayload.push({
           id: item.id,
           dayNumber: dIdx + 1,
@@ -2087,80 +2442,113 @@ export class CreateTripComponent implements OnInit {
           activityType: item.activityType,
           status: item.status,
           location: item.location,
-          notes: item.notes
+          notes: item.notes,
+          sortOrder: sIdx
         });
       });
     });
 
-    const finalStatus = this.isEditMode() ? (this.status || targetStatus) : targetStatus;
+    const finalStatus = this.isEditMode() && !fromPreview ? (this.status || targetStatus) : targetStatus;
 
+    // Note: Omit assignedMemberIds & assignedResourceIds so existing assignments are preserved on Edit Trip
     const payload = {
-      tripCode: this.tripCode,
+      tripCode: this.isEditMode() ? this.tripCode : '',
       name: this.tripName.trim(),
       description: this.description,
       thumbnailUrl: this.thumbnailUrl,
-      category: this.category,
+      category: this.category || 'Family Trip',
       origin: this.origin.trim(),
       destination: this.destination.trim(),
       via: this.via,
-      startDateTime: new Date(this.startDateTime).toISOString(),
-      endDateTime: new Date(this.endDateTime).toISOString(),
-      duration: this.duration,
-      totalSeats: this.totalSeats,
-      foodInfo: this.foodInfo,
-      pickupDrop: this.pickupDrop,
-      adultPrice: this.adultPrice,
-      adultSpends: this.adultSpends,
-      adultMargin: this.adultMargin,
-      childPrice: this.childPrice,
-      childSpends: this.childSpends,
-      childMargin: this.childMargin,
+      startDateTime: this.startDateTime ? new Date(this.startDateTime).toISOString() : new Date().toISOString(),
+      endDateTime: this.endDateTime ? new Date(this.endDateTime).toISOString() : new Date(Date.now() + 86400000).toISOString(),
+      lastBookingDate: this.lastBookingDate ? new Date(this.lastBookingDate).toISOString() : null,
+      duration: this.duration || '',
+      totalSeats: Number(this.totalSeats) || 0,
+      foodInfo: this.foodInfo || 'With Food and Snacks',
+      pickupDrop: this.pickupDrop || 'Available with extra charges',
+      adultPrice: this.adultPrice || 0,
+      adultSpends: Number(this.adultSpends) || 0,
+      adultMargin: Number(this.adultMargin) || 0,
+      childPrice: this.childPrice || 0,
+      childSpends: Number(this.childSpends) || 0,
+      childMargin: Number(this.childMargin) || 0,
       status: finalStatus,
       customFieldsJson: JSON.stringify(this.customFieldValues),
-      assignedMemberIds: this.selectedMemberIds,
-      assignedResourceIds: this.selectedResourceIds,
       days: daysPayload,
       schedules: schedulesPayload
     };
 
+    if (fromPreview) {
+      this.publishing = true;
+    }
+
     if (this.isEditMode() && this.editTripId) {
-      this.api.updateTrip(this.editTripId, payload).subscribe({
-        next: () => {
-          this.toast.success('Trip updated successfully.');
-          if (targetStatus === 'Upcoming' && this.status !== 'Upcoming') {
-            this.api.publishTrip(this.editTripId!).subscribe({
-              next: () => {
-                this.toast.success('Trip published successfully!');
-                this.router.navigate(['/trips', this.editTripId]);
-              }
-            });
-          } else {
-            this.router.navigate(['/trips', this.editTripId]);
+      this.api.updateTrip(this.editTripId, payload)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: () => {
+            if (fromPreview || (targetStatus === 'Upcoming' && this.status !== 'Upcoming')) {
+              this.api.publishTrip(this.editTripId!)
+                .pipe(takeUntilDestroyed(this.destroyRef))
+                .subscribe({
+                  next: pub => {
+                    this.publishing = false;
+                    this.showPreviewModal = false;
+                    this.publishedTripId = this.editTripId!;
+                    this.publishedTripCode = this.tripCode || '';
+                    this.publishedPublicUrl = `${window.location.origin}${pub.publicUrl}`;
+                    this.showPublishSuccessModal = true;
+                    this.cdr.markForCheck();
+                  },
+                  error: () => {
+                    this.publishing = false;
+                    this.cdr.markForCheck();
+                  }
+                });
+            } else {
+              this.toast.success('Trip updated successfully.');
+              this.router.navigate(['/trips', this.editTripId]);
+            }
+          },
+          error: () => {
+            this.publishing = false;
+            this.cdr.markForCheck();
           }
-        },
-        error: err => {
-          this.toast.error(err.error?.message || 'Failed to update trip.');
-        }
-      });
+        });
     } else {
-      this.api.createTrip(payload).subscribe({
-        next: createdTrip => {
-          this.toast.success(finalStatus === 'Draft' ? 'Trip saved as Draft.' : 'Trip created successfully.');
-          if (targetStatus === 'Upcoming') {
-            this.api.publishTrip(createdTrip.id).subscribe({
-              next: () => {
-                this.toast.success('Trip published! Public link is active.');
-                this.router.navigate(['/trips', createdTrip.id]);
-              }
-            });
-          } else {
-            this.router.navigate(['/trips', createdTrip.id]);
+      this.api.createTrip(payload)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: createdTrip => {
+            if (fromPreview || targetStatus === 'Upcoming') {
+              this.api.publishTrip(createdTrip.id)
+                .pipe(takeUntilDestroyed(this.destroyRef))
+                .subscribe({
+                  next: pub => {
+                    this.publishing = false;
+                    this.showPreviewModal = false;
+                    this.publishedTripId = createdTrip.id;
+                    this.publishedTripCode = createdTrip.tripCode;
+                    this.publishedPublicUrl = `${window.location.origin}${pub.publicUrl}`;
+                    this.showPublishSuccessModal = true;
+                    this.cdr.markForCheck();
+                  },
+                  error: () => {
+                    this.publishing = false;
+                    this.cdr.markForCheck();
+                  }
+                });
+            } else {
+              this.toast.success('Trip saved as Draft.');
+              this.router.navigate(['/trips', createdTrip.id]);
+            }
+          },
+          error: () => {
+            this.publishing = false;
+            this.cdr.markForCheck();
           }
-        },
-        error: err => {
-          this.toast.error(err.error?.message || 'Failed to create trip.');
-        }
-      });
+        });
     }
   }
 }

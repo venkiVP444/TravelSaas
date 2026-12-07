@@ -5,14 +5,24 @@ namespace TravelSaas.Api.Services.Storage;
 public class LocalBlobStorageService : IBlobStorageService
 {
     private readonly IWebHostEnvironment _env;
+    private readonly IConfiguration _config;
     private readonly ILogger<LocalBlobStorageService> _logger;
     private readonly string[] _allowedExtensions = { ".jpg", ".jpeg", ".png", ".webp", ".pdf", ".docx", ".xlsx", ".csv" };
     private const long MaxFileSize = 15 * 1024 * 1024; // 15MB
 
-    public LocalBlobStorageService(IWebHostEnvironment env, ILogger<LocalBlobStorageService> logger)
+    public LocalBlobStorageService(IWebHostEnvironment env, IConfiguration config, ILogger<LocalBlobStorageService> logger)
     {
         _env = env;
+        _config = config;
         _logger = logger;
+    }
+
+    private string GetUploadsRoot()
+    {
+        var configured = _config["Storage:LocalRootPath"];
+        return !string.IsNullOrWhiteSpace(configured)
+            ? Path.GetFullPath(configured)
+            : Path.GetFullPath(Path.Combine(_env.ContentRootPath, "uploads"));
     }
 
     public async Task<(string fileUrl, string fileName)> SaveFileAsync(IFormFile file, string subFolder, Guid? tenantId = null)
@@ -40,7 +50,7 @@ public class LocalBlobStorageService : IBlobStorageService
         }
 
         var tenantSegment = tenantId.HasValue ? tenantId.Value.ToString() : "common";
-        var uploadsFolder = Path.Combine(_env.ContentRootPath, "uploads", tenantSegment, sanitizedSubFolder);
+        var uploadsFolder = Path.Combine(GetUploadsRoot(), tenantSegment, sanitizedSubFolder);
         if (!Directory.Exists(uploadsFolder))
         {
             Directory.CreateDirectory(uploadsFolder);
@@ -61,12 +71,17 @@ public class LocalBlobStorageService : IBlobStorageService
 
     public Task<(Stream fileStream, string contentType, string fileName)?> GetFileAsync(string fileUrl, Guid tenantId)
     {
+        var root = GetUploadsRoot();
         var relative = fileUrl.TrimStart('/');
-        var fullPath = Path.Combine(_env.ContentRootPath, relative.Replace('/', Path.DirectorySeparatorChar));
+        if (relative.StartsWith("uploads/", StringComparison.OrdinalIgnoreCase))
+        {
+            relative = relative.Substring("uploads/".Length);
+        }
+        var fullPath = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
 
-        // Security check: tenant isolation & directory traversal check
+        // Security check: canonical path traversal & tenant isolation check
         var tenantStr = tenantId.ToString();
-        if (!fullPath.Contains(tenantStr) && !fullPath.Contains("common"))
+        if (!fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase) || (!fullPath.Contains(tenantStr) && !fullPath.Contains("common")))
         {
             _logger.LogWarning("Unauthorized access attempt to file {FileUrl} by tenant {TenantId}", fileUrl, tenantId);
             return Task.FromResult<(Stream fileStream, string contentType, string fileName)?>(null);

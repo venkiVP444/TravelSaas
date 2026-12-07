@@ -24,7 +24,7 @@ public class PaymentsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<List<PaymentDto>>> GetPayments([FromQuery] Guid? memberId, [FromQuery] Guid? tripId)
+    public async Task<ActionResult<List<PaymentDto>>> GetPayments([FromQuery] Guid? memberId, [FromQuery] Guid? tripId, [FromQuery] string? paymentType)
     {
         var query = _context.Payments.AsQueryable();
 
@@ -36,6 +36,11 @@ public class PaymentsController : ControllerBase
         if (tripId.HasValue)
         {
             query = query.Where(p => p.TripId == tripId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(paymentType) && !paymentType.Equals("All", StringComparison.OrdinalIgnoreCase))
+        {
+            query = query.Where(p => p.PaymentType == paymentType);
         }
 
         var list = await query
@@ -55,7 +60,10 @@ public class PaymentsController : ControllerBase
                 p.WorkingPeriod,
                 p.DaysCount,
                 p.ReceiptNumber,
-                p.Notes
+                p.Notes,
+                p.PaymentType,
+                p.TravellerId,
+                p.TravellerName
             ))
             .ToListAsync();
 

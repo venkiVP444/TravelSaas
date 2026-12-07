@@ -84,11 +84,12 @@ public class AuthService : IAuthService
             new Claim(ClaimTypes.Role, user.Role)
         };
 
+        var expiryDays = _configuration.GetValue<int?>("Jwt:ExpiryDays") ?? 7;
         var token = new JwtSecurityToken(
             issuer: _configuration["Jwt:Issuer"] ?? "V4JourneyApi",
             audience: _configuration["Jwt:Audience"] ?? "V4JourneyClient",
             claims: claims,
-            expires: DateTime.UtcNow.AddDays(7),
+            expires: DateTime.UtcNow.AddDays(expiryDays),
             signingCredentials: creds
         );
 

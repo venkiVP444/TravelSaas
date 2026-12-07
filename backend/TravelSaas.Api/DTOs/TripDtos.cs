@@ -60,7 +60,13 @@ public record TripDetailDto(
     List<TripTeamMemberDto> TeamMembers,
     List<TripResourceDto> Resources,
     List<Guid> AssignedTeamMemberIds,
-    List<Guid> AssignedResourceIds
+    List<Guid> AssignedResourceIds,
+    DateTime? LastBookingDate = null,
+    List<BookingRequestDto>? BookingRequests = null,
+    List<TripExpenseDto>? Expenses = null,
+    decimal ActualCollected = 0,
+    decimal ActualExpenses = 0,
+    decimal ActualProfit = 0
 );
 
 public record TripItineraryDayDto(
@@ -85,7 +91,8 @@ public record TripScheduleDto(
     string Status,
     string? AssignedPersonResource,
     string? Notes,
-    string? Location
+    string? Location,
+    int SortOrder = 0
 );
 
 public record TripTravellerDto(
@@ -102,7 +109,11 @@ public record TripTravellerDto(
     decimal PaidAmount,
     decimal BalanceAmount,
     string FoodInfo,
-    string CustomFieldsJson
+    string CustomFieldsJson,
+    string PricingTier = "Adult",
+    string BookingStatus = "Confirmed",
+    decimal TotalAmount = 0,
+    string? Notes = null
 );
 
 public record TripTeamMemberDto(
@@ -125,7 +136,12 @@ public record TripResourceDto(
     string Name,
     string ResourceType,
     string Ownership,
-    string? Notes
+    string? Notes,
+    int DayNumber = 1,
+    DateTime? AllocationDate = null,
+    string? TimeString = null,
+    string? PartnerName = null,
+    string? ContactNo = null
 );
 
 public record CreateTripRequest(
@@ -154,7 +170,8 @@ public record CreateTripRequest(
     List<Guid>? AssignedMemberIds,
     List<Guid>? AssignedResourceIds,
     List<CreateDayItemRequest>? Days,
-    List<CreateScheduleItemRequest>? Schedules
+    List<CreateScheduleItemRequest>? Schedules,
+    DateTime? LastBookingDate = null
 );
 
 public record CreateDayItemRequest(
@@ -180,8 +197,13 @@ public record CreateScheduleItemRequest(
     string? Status,
     string? AssignedPersonResource,
     string? Notes,
-    string? Location
+    string? Location,
+    int? SortOrder = null
 );
+
+public record ScheduleOrderItem(Guid ScheduleId, int SortOrder);
+
+public record ReorderSchedulesRequest(List<ScheduleOrderItem> Items);
 
 public record AddTravellerRequest(
     string TravellerName,
@@ -195,7 +217,123 @@ public record AddTravellerRequest(
     decimal? PaidAmount,
     decimal? BalanceAmount,
     string? FoodInfo,
-    string? CustomFieldsJson
+    string? CustomFieldsJson,
+    string? PricingTier = "Adult",
+    string? Notes = null,
+    string? PaymentMode = "Online",
+    DateTime? DateOfBirth = null
+);
+
+public record BookingPassengerInput(
+    string FullName,
+    DateTime DateOfBirth,
+    string FoodPreference
+);
+
+public record BookingPassengerDto(
+    Guid Id,
+    string FullName,
+    DateTime DateOfBirth,
+    string FoodPreference,
+    string PricingTier,
+    int Age
+);
+
+public record BookingRequestDto(
+    Guid Id,
+    Guid TripId,
+    string CustomerName,
+    string Phone,
+    string? Email,
+    int AdultCount,
+    int ChildCount,
+    int TotalRequestedSeats,
+    string? PickupLocation,
+    string FoodPreference,
+    string? Notes,
+    string Status,
+    DateTime CreatedAt,
+    DateTime? ReviewedAt,
+    int VegCount = 0,
+    int NonVegCount = 0,
+    string? PickupPlaceId = null,
+    string? PickupPlaceName = null,
+    string? PickupAddress = null,
+    double? PickupLat = null,
+    double? PickupLng = null,
+    string? DropLocation = null,
+    string? DropPlaceId = null,
+    string? DropPlaceName = null,
+    string? DropAddress = null,
+    double? DropLat = null,
+    double? DropLng = null,
+    List<BookingPassengerDto>? Passengers = null
+);
+
+public record CreatePublicBookingRequest(
+    string CustomerName,
+    string Phone,
+    string? Email,
+    int AdultCount,
+    int ChildCount,
+    string? PickupLocation,
+    string? FoodPreference,
+    string? Notes,
+    List<BookingPassengerInput>? Passengers = null,
+    string? PickupPlaceId = null,
+    string? PickupPlaceName = null,
+    string? PickupAddress = null,
+    double? PickupLat = null,
+    double? PickupLng = null,
+    string? DropLocation = null,
+    string? DropPlaceId = null,
+    string? DropPlaceName = null,
+    string? DropAddress = null,
+    double? DropLat = null,
+    double? DropLng = null
+);
+
+public record AssignResourceSlotRequest(
+    Guid ResourceId,
+    int DayNumber = 1,
+    DateTime? AllocationDate = null,
+    string? TimeString = null,
+    string? Notes = null
+);
+
+public record ResourceConflictDto(
+    bool HasConflict,
+    string? ConflictingTripCode,
+    string? ConflictingTripName,
+    DateTime? StartDate,
+    DateTime? EndDate,
+    string? Message
+);
+
+public record TripExpenseDto(
+    Guid Id,
+    Guid TripId,
+    string Category,
+    string Title,
+    decimal Amount,
+    DateTime ExpenseDate,
+    string? VendorOrPayee,
+    string? Notes
+);
+
+public record CreateTripExpenseRequest(
+    string Category,
+    string Title,
+    decimal Amount,
+    DateTime? ExpenseDate,
+    string? VendorOrPayee,
+    string? Notes
+);
+
+public record RecordTravellerPaymentRequest(
+    decimal Amount,
+    string PaymentMode,
+    string? Notes
 );
 
 public record UpdateTripStatusRequest(string Status);
@@ -221,7 +359,11 @@ public record PublicTripDto(
     decimal ChildPrice,
     string CompanyName,
     string? CompanyLogo,
-    List<PublicTripScheduleDto> Itinerary
+    List<PublicTripScheduleDto> Itinerary,
+    DateTime? LastBookingDate = null,
+    string Status = "Upcoming",
+    bool IsBookingOpen = true,
+    string? BookingCutoffReason = null
 );
 
 public record PublicTripScheduleDto(
@@ -229,5 +371,6 @@ public record PublicTripScheduleDto(
     DateTime DayDate,
     string TimeString,
     string Activity,
-    string? Location
+    string? Location,
+    string ActivityType = "Sightseeing"
 );

@@ -1,383 +1,648 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../services/api.service';
 import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
-import { CustomField, ResourceType } from '../../models/models';
+import {
+  DEFAULT_USER_PREFERENCES,
+  PreferencesService,
+  UserPreferences
+} from '../../services/preferences.service';
+import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
+
+type SettingsSection = 'organization' | 'preferences' | 'notifications' | 'security';
+
+interface OrgProfileForm {
+  name: string;
+  displayName: string;
+  logoUrl: string;
+  businessEmail: string;
+  contactPhone: string;
+  website: string;
+  address: string;
+  city: string;
+  state: string;
+  country: string;
+  postalCode: string;
+  primaryColor: string;
+  description: string;
+}
 
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, ConfirmDialogComponent],
   template: `
     <div class="settings-page">
-      <!-- Header -->
-      <div class="page-header">
+      <!-- Page Header -->
+      <header class="page-header">
         <div>
-          <h1 class="page-title">Settings & Customization</h1>
-          <p class="page-subtitle">Configure organization multi-tenancy, module-scoped custom fields, and resource schemas</p>
+          <h1 class="page-title">Settings</h1>
+          <p class="page-subtitle">Manage your organization, preferences and account.</p>
         </div>
-      </div>
+      </header>
 
-      <div class="settings-layout">
-        <!-- Settings Nav Tabs -->
-        <div class="settings-tabs">
-          <button [class.active]="activeTab === 'custom-fields'" (click)="activeTab = 'custom-fields'">
-            Dynamic Custom Fields
+      <div class="settings-shell">
+        <!-- Left Navigation Rail -->
+        <aside class="settings-nav" aria-label="Settings sections">
+          <button
+            type="button"
+            class="nav-item"
+            [class.active]="activeSection === 'organization'"
+            (click)="activeSection = 'organization'"
+          >
+            <span class="nav-dot"></span>
+            <span>Organization Profile</span>
           </button>
-          <button [class.active]="activeTab === 'resource-types'" (click)="activeTab = 'resource-types'">
-            Resource Schemas
+          <button
+            type="button"
+            class="nav-item"
+            [class.active]="activeSection === 'preferences'"
+            (click)="activeSection = 'preferences'"
+          >
+            <span class="nav-dot"></span>
+            <span>Preferences</span>
           </button>
-          <button [class.active]="activeTab === 'profile'" (click)="activeTab = 'profile'">
-            Organization Profile
+          <button
+            type="button"
+            class="nav-item"
+            [class.active]="activeSection === 'notifications'"
+            (click)="activeSection = 'notifications'"
+          >
+            <span class="nav-dot"></span>
+            <span>Notifications</span>
           </button>
-          <button [class.active]="activeTab === 'trip-config'" (click)="activeTab = 'trip-config'">
-            Trip Configuration
+          <button
+            type="button"
+            class="nav-item"
+            [class.active]="activeSection === 'security'"
+            (click)="activeSection = 'security'"
+          >
+            <span class="nav-dot"></span>
+            <span>Account &amp; Security</span>
           </button>
-          <button [class.active]="activeTab === 'tenancy'" (click)="activeTab = 'tenancy'">
-            Multi-Tenant Isolation
-          </button>
-        </div>
+        </aside>
 
-        <!-- Section 1: Module-Scoped Dynamic Custom Fields (Section 2 & 3 of Directive) -->
-        <div class="settings-card" *ngIf="activeTab === 'custom-fields'">
-          <div class="card-header-row">
-            <div>
-              <h2 class="card-heading">Module-Scoped Custom Fields</h2>
-              <p class="card-subheading">
-                Define custom attributes tailored to a specific module. Fields defined for Hotels appear only in Hotels, not Vehicles or Trips.
-              </p>
+        <!-- Right Content Area -->
+        <main class="settings-content">
+          <!-- 1. ORGANIZATION PROFILE -->
+          <section *ngIf="activeSection === 'organization'" class="section-stack">
+            <div class="settings-card">
+              <div class="card-header-row">
+                <div>
+                  <h2 class="card-title">Organization Information</h2>
+                  <p class="card-desc">Core agency contact details displayed across operations and customer communications.</p>
+                </div>
+                <span class="unsaved-pill" *ngIf="orgDirty">Unsaved changes</span>
+              </div>
+
+              <div *ngIf="orgLoading()" class="loading-banner">Loading organization profile...</div>
+
+              <div *ngIf="!orgLoading()" class="form-grid-2">
+                <div class="form-field">
+                  <label for="orgName">Organization / Travel Agency Name <span class="req">*</span></label>
+                  <input
+                    id="orgName"
+                    type="text"
+                    [(ngModel)]="orgForm.name"
+                    (ngModelChange)="markOrgDirty()"
+                    [class.input-invalid]="!!orgErrors['name']"
+                    placeholder="e.g. V4Journey Holidays"
+                  />
+                  <span class="err-text" *ngIf="orgErrors['name']">{{ orgErrors['name'] }}</span>
+                </div>
+
+                <div class="form-field">
+                  <label for="orgEmail">Business Email</label>
+                  <input
+                    id="orgEmail"
+                    type="email"
+                    [(ngModel)]="orgForm.businessEmail"
+                    (ngModelChange)="markOrgDirty()"
+                    [class.input-invalid]="!!orgErrors['businessEmail']"
+                    placeholder="bookings@youragency.com"
+                  />
+                  <span class="err-text" *ngIf="orgErrors['businessEmail']">{{ orgErrors['businessEmail'] }}</span>
+                </div>
+
+                <div class="form-field">
+                  <label for="orgPhone">Contact Phone Number</label>
+                  <input
+                    id="orgPhone"
+                    type="tel"
+                    [(ngModel)]="orgForm.contactPhone"
+                    (ngModelChange)="markOrgDirty()"
+                    [class.input-invalid]="!!orgErrors['contactPhone']"
+                    placeholder="+91 98765 43210"
+                  />
+                  <span class="err-text" *ngIf="orgErrors['contactPhone']">{{ orgErrors['contactPhone'] }}</span>
+                </div>
+
+                <div class="form-field">
+                  <label for="orgWebsite">Website</label>
+                  <input
+                    id="orgWebsite"
+                    type="url"
+                    [(ngModel)]="orgForm.website"
+                    (ngModelChange)="markOrgDirty()"
+                    placeholder="https://youragency.com"
+                  />
+                </div>
+
+                <div class="form-field full-span">
+                  <label for="orgAddress">Business Address</label>
+                  <input
+                    id="orgAddress"
+                    type="text"
+                    [(ngModel)]="orgForm.address"
+                    (ngModelChange)="markOrgDirty()"
+                    placeholder="Street address, building, landmark"
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label for="orgCity">City</label>
+                  <input id="orgCity" type="text" [(ngModel)]="orgForm.city" (ngModelChange)="markOrgDirty()" placeholder="Tirunelveli" />
+                </div>
+
+                <div class="form-field">
+                  <label for="orgState">State</label>
+                  <input id="orgState" type="text" [(ngModel)]="orgForm.state" (ngModelChange)="markOrgDirty()" placeholder="Tamil Nadu" />
+                </div>
+
+                <div class="form-field">
+                  <label for="orgCountry">Country</label>
+                  <input id="orgCountry" type="text" [(ngModel)]="orgForm.country" (ngModelChange)="markOrgDirty()" placeholder="India" />
+                </div>
+
+                <div class="form-field">
+                  <label for="orgPostal">Postal Code</label>
+                  <input id="orgPostal" type="text" [(ngModel)]="orgForm.postalCode" (ngModelChange)="markOrgDirty()" placeholder="627001" />
+                </div>
+              </div>
             </div>
-            <button class="btn btn-primary" (click)="openAddFieldModal()">+ Add Custom Field</button>
-          </div>
 
-          <!-- Module Scope Selector Pills -->
-          <div class="module-pills-row">
-            <span class="pills-label">Scope by Module:</span>
-            <div class="module-pills-track">
-              <button
-                *ngFor="let mod of availableModules"
-                class="module-pill"
-                [class.active]="selectedModule === mod"
-                (click)="selectModule(mod)"
-              >
-                {{ mod }}
-              </button>
-            </div>
-          </div>
+            <div class="settings-card">
+              <div class="card-header-row">
+                <div>
+                  <h2 class="card-title">Business Branding</h2>
+                  <p class="card-desc">Customize how your agency appears on trip pages and workspace headers.</p>
+                </div>
+              </div>
 
-          <!-- Custom Fields Table for Selected Module -->
-          <table class="figma-table">
-            <thead>
-              <tr>
-                <th style="width: 70px;">Order</th>
-                <th>Target Module</th>
-                <th>Field Label</th>
-                <th>Field Key</th>
-                <th>Data Type</th>
-                <th>Required</th>
-                <th>In Table</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let f of filteredFields(); let idx = index" [class.archived-row]="f.isArchived">
-                <td>
-                  <div class="order-btns">
-                    <button class="btn-micro" [disabled]="idx === 0" (click)="moveField(idx, -1)">↑</button>
-                    <button class="btn-micro" [disabled]="idx === filteredFields().length - 1" (click)="moveField(idx, 1)">↓</button>
+              <div class="branding-row">
+                <div class="logo-preview-box">
+                  <img *ngIf="orgForm.logoUrl" [src]="resolveAssetUrl(orgForm.logoUrl)" alt="Organization logo" />
+                  <span *ngIf="!orgForm.logoUrl" class="logo-fallback">{{ getOrgInitial() }}</span>
+                </div>
+                <div class="logo-actions">
+                  <label class="btn btn-secondary upload-label">
+                    <input type="file" accept="image/*" (change)="onLogoSelected($event)" hidden />
+                    {{ uploadingLogo() ? 'Uploading...' : 'Upload Logo' }}
+                  </label>
+                  <button
+                    *ngIf="orgForm.logoUrl"
+                    type="button"
+                    class="btn btn-ghost-danger"
+                    (click)="removeLogo()"
+                  >
+                    Remove Logo
+                  </button>
+                  <span class="hint-text">Recommended PNG or SVG, square aspect ratio, max 2 MB.</span>
+                </div>
+              </div>
+
+              <div class="form-grid-2" style="margin-top: 18px;">
+                <div class="form-field">
+                  <label for="orgDisplayName">Organization Display Name</label>
+                  <input
+                    id="orgDisplayName"
+                    type="text"
+                    [(ngModel)]="orgForm.displayName"
+                    (ngModelChange)="markOrgDirty()"
+                    placeholder="Display name shown to travellers"
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label for="orgColor">Brand Primary Color</label>
+                  <div class="color-picker-row">
+                    <input
+                      id="orgColor"
+                      type="color"
+                      [(ngModel)]="orgForm.primaryColor"
+                      (ngModelChange)="markOrgDirty()"
+                      class="color-swatch-input"
+                    />
+                    <input
+                      type="text"
+                      [(ngModel)]="orgForm.primaryColor"
+                      (ngModelChange)="markOrgDirty()"
+                      placeholder="#ff4500"
+                    />
                   </div>
-                </td>
-                <td><span class="entity-pill">{{ f.targetEntity }}</span></td>
-                <td><strong>{{ f.fieldLabel }}</strong></td>
-                <td><code>{{ f.fieldKey }}</code></td>
-                <td>
-                  <span class="type-badge">{{ f.fieldType }}</span>
-                </td>
-                <td>{{ f.isRequired ? 'Yes' : 'No' }}</td>
-                <td>{{ f.showInTable ? 'Yes' : 'No' }}</td>
-                <td>
-                  <span class="status-badge" [class.archived]="f.isArchived">
-                    {{ f.isArchived ? 'Archived' : 'Active' }}
-                  </span>
-                </td>
-                <td>
+                </div>
+
+                <div class="form-field full-span">
+                  <label for="orgDesc">Organization Description (Optional)</label>
+                  <textarea
+                    id="orgDesc"
+                    rows="3"
+                    [(ngModel)]="orgForm.description"
+                    (ngModelChange)="markOrgDirty()"
+                    placeholder="Brief introduction about your travel agency and specialties..."
+                  ></textarea>
+                </div>
+              </div>
+
+              <div class="card-footer-actions">
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  [disabled]="savingOrg()"
+                  (click)="saveOrganization()"
+                >
+                  {{ savingOrg() ? 'Saving...' : 'Save Changes' }}
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 2. PREFERENCES -->
+          <section *ngIf="activeSection === 'preferences'" class="section-stack">
+            <div class="settings-card">
+              <div class="card-header-row">
+                <div>
+                  <h2 class="card-title">Appearance</h2>
+                  <p class="card-desc">Choose your workspace theme and accent color. Changes apply across the entire application.</p>
+                </div>
+                <span class="unsaved-pill" *ngIf="prefsDirty">Unsaved changes</span>
+              </div>
+
+              <div class="theme-options-grid">
+                <button
+                  type="button"
+                  class="theme-card"
+                  [class.selected]="prefsForm.theme === 'dark'"
+                  (click)="setTheme('dark')"
+                >
+                  <span class="theme-preview dark-prev"></span>
+                  <strong>Dark</strong>
+                  <small>Default V4Journey workspace</small>
+                </button>
+
+                <button
+                  type="button"
+                  class="theme-card"
+                  [class.selected]="prefsForm.theme === 'light'"
+                  (click)="setTheme('light')"
+                >
+                  <span class="theme-preview light-prev"></span>
+                  <strong>Light</strong>
+                  <small>High-contrast daylight mode</small>
+                </button>
+
+                <button
+                  type="button"
+                  class="theme-card"
+                  [class.selected]="prefsForm.theme === 'system'"
+                  (click)="setTheme('system')"
+                >
+                  <span class="theme-preview system-prev"></span>
+                  <strong>System</strong>
+                  <small>Matches your OS setting</small>
+                </button>
+              </div>
+
+              <div class="accent-row">
+                <label>Accent Color</label>
+                <div class="accent-swatches">
                   <button
-                    class="btn-text text-warning"
-                    *ngIf="!f.isArchived"
-                    (click)="toggleArchive(f, true)"
-                    title="Archive field safely without losing historical data"
-                  >
-                    Archive
-                  </button>
-                  <button
-                    class="btn-text text-success"
-                    *ngIf="f.isArchived"
-                    (click)="toggleArchive(f, false)"
-                    title="Restore archived field"
-                  >
-                    Restore
-                  </button>
-                </td>
-              </tr>
-              <tr *ngIf="filteredFields().length === 0">
-                <td colspan="9" class="empty-cell">
-                  No custom fields configured for module <strong>{{ selectedModule }}</strong> yet.
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Section 2: Resource Types & Schemas -->
-        <div class="settings-card" *ngIf="activeTab === 'resource-types'">
-          <div class="card-header-row">
-            <div>
-              <h2 class="card-heading">Resource Schemas & Base Definitions</h2>
-              <p class="card-subheading">
-                Configure travel resource categories (Vehicles, Hotels, Restaurants, Lodges) and their respective attributes.
-              </p>
-            </div>
-          </div>
-
-          <div class="types-grid">
-            <div *ngFor="let rt of resourceTypes()" class="type-box">
-              <div class="type-box-header">
-                <strong>{{ rt.displayName }}</strong>
-                <span class="type-key"><code>{{ rt.key }}</code></span>
-              </div>
-              <div class="fields-list">
-                <span class="fields-count">{{ rt.fields.length }} defined schema attributes:</span>
-                <ul>
-                  <li *ngFor="let f of rt.fields">
-                    {{ f.label }} ({{ f.dataType }}) {{ f.isRequired ? '*' : '' }}
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Section 3: Organization Profile -->
-        <div class="settings-card" *ngIf="activeTab === 'profile'">
-          <div class="card-header-row">
-            <div>
-              <h2 class="card-heading">Organization Profile</h2>
-              <p class="card-subheading">Company branding and business details</p>
-            </div>
-            <button class="btn btn-primary" (click)="saveProfile()">Save Profile</button>
-          </div>
-
-          <div class="form-body" style="max-width: 600px;">
-            <div class="form-field">
-              <label>Company Legal Name</label>
-              <input type="text" [(ngModel)]="orgName" placeholder="V4Journey Pvt Ltd" />
-            </div>
-            <div class="form-field">
-              <label>Booking Support Phone</label>
-              <input type="text" [(ngModel)]="orgPhone" placeholder="+91 9442892326" />
-            </div>
-            <div class="form-field">
-              <label>Official Inquiries Email</label>
-              <input type="email" [(ngModel)]="orgEmail" placeholder="bookings@v4journey.com" />
-            </div>
-            <div class="form-field">
-              <label>Headquarters City</label>
-              <input type="text" [(ngModel)]="orgCity" placeholder="Tirunelveli, Tamil Nadu" />
-            </div>
-          </div>
-        </div>
-
-        <!-- Section 4: Trip Configuration -->
-        <div class="settings-card" *ngIf="activeTab === 'trip-config'">
-          <div class="card-header-row">
-            <div>
-              <h2 class="card-heading">Trip Configuration & Lifecycle Statuses</h2>
-              <p class="card-subheading">Standard statuses and categories used across trips</p>
-            </div>
-          </div>
-
-          <div class="config-grid">
-            <div class="config-block">
-              <h4 class="config-block-title">Trip Lifecycle Statuses</h4>
-              <ul class="config-list">
-                <li><span class="badge badge-draft">Draft</span> — In-progress itinerary, hidden from booking.</li>
-                <li><span class="badge badge-upcoming">Upcoming</span> — Published package open for booking.</li>
-                <li><span class="badge badge-active">Active</span> — Tour currently en-route.</li>
-                <li><span class="badge badge-paid">Completed</span> — Journey concluded, final accounting open.</li>
-                <li><span class="badge badge-canceled">Canceled</span> — Canceled trip with refund records.</li>
-              </ul>
-            </div>
-
-            <div class="config-block">
-              <h4 class="config-block-title">Standard Categories</h4>
-              <ul class="config-list">
-                <li>Family Trip</li>
-                <li>Honeymoon Special</li>
-                <li>Couple Gateway</li>
-                <li>Adventure & Trekking</li>
-                <li>Corporate & Group Tour</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        <!-- Section 5: Multi-Tenant Isolation Switcher -->
-        <div class="settings-card" *ngIf="activeTab === 'tenancy'">
-          <div class="card-header-row">
-            <div>
-              <h2 class="card-heading">Multi-Tenant Organization Isolation</h2>
-              <p class="card-subheading">
-                Verify strict database query isolation between different company tenants.
-              </p>
-            </div>
-          </div>
-
-          <div class="tenant-switcher-box">
-            <div class="current-tenant-info">
-              <span class="t-lbl">Active Tenant Organization:</span>
-              <h3 class="t-name">{{ auth.currentTenant()?.name }}</h3>
-              <p class="t-slug">Tenant ID: <code>{{ auth.currentTenant()?.id }}</code></p>
-            </div>
-
-            <div class="switch-actions">
-              <button
-                class="btn btn-secondary"
-                [disabled]="auth.currentTenant()?.id === tenant1.id"
-                (click)="switchTenant(tenant1)"
-              >
-                Switch to Tenant 1 (V4Journey)
-              </button>
-
-              <button
-                class="btn btn-secondary"
-                [disabled]="auth.currentTenant()?.id === tenant2.id"
-                (click)="switchTenant(tenant2)"
-              >
-                Switch to Tenant 2 (ExploreRoots)
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Add Custom Field Modal (with Options Builder & Live Preview) -->
-      <div class="modal-backdrop" *ngIf="showAddModal" (click)="showAddModal = false">
-        <div class="modal-content" (click)="$event.stopPropagation()">
-          <div class="modal-header">
-            <h3>Add Custom Field Definition</h3>
-            <button class="close-x" (click)="showAddModal = false">✕</button>
-          </div>
-          <div class="modal-body">
-            <div class="form-field">
-              <label>Target Module <span class="req">*</span></label>
-              <select [(ngModel)]="newTargetEntity">
-                <option *ngFor="let mod of availableModules" [value]="mod">{{ mod }}</option>
-              </select>
-            </div>
-
-            <div class="form-row">
-              <div class="form-field">
-                <label>Field Label <span class="req">*</span></label>
-                <input
-                  type="text"
-                  [(ngModel)]="newFieldLabel"
-                  (input)="onLabelInput()"
-                  placeholder="e.g. Vehicle Registration Number"
-                />
-              </div>
-              <div class="form-field">
-                <label>Field Key (auto-generated)</label>
-                <input type="text" [(ngModel)]="newFieldKey" placeholder="e.g. vehicle_registration_number" />
+                    *ngFor="let color of accentPresets"
+                    type="button"
+                    class="swatch-btn"
+                    [style.background]="color"
+                    [class.selected]="prefsForm.accentColor.toLowerCase() === color.toLowerCase()"
+                    (click)="setAccentColor(color)"
+                    [title]="color"
+                  ></button>
+                </div>
               </div>
             </div>
 
-            <div class="form-row">
-              <div class="form-field">
-                <label>Data Type</label>
-                <select [(ngModel)]="newFieldType">
-                  <option value="text">Short text</option>
-                  <option value="textarea">Long text</option>
-                  <option value="number">Number</option>
-                  <option value="currency">Currency (₹)</option>
-                  <option value="date">Date</option>
-                  <option value="time">Time</option>
-                  <option value="boolean">Checkbox / Boolean</option>
-                  <option value="select">Single-select Dropdown</option>
-                  <option value="multiselect">Multi-select Dropdown</option>
-                  <option value="email">Email</option>
-                  <option value="phone">Phone</option>
-                  <option value="url">URL</option>
-                </select>
+            <div class="settings-card">
+              <div class="card-header-row">
+                <div>
+                  <h2 class="card-title">Regional Preferences</h2>
+                  <p class="card-desc">Configure display formatting for currency, dates, and times without altering stored records.</p>
+                </div>
               </div>
-              <div class="form-field">
-                <label>Default Value</label>
-                <input type="text" [(ngModel)]="newDefaultValue" placeholder="Optional default" />
+
+              <div class="form-grid-2">
+                <div class="form-field">
+                  <label for="prefCountry">Country</label>
+                  <select id="prefCountry" [(ngModel)]="prefsForm.country" (ngModelChange)="markPrefsDirty()">
+                    <option value="India">India</option>
+                    <option value="United States">United States</option>
+                    <option value="United Kingdom">United Kingdom</option>
+                    <option value="United Arab Emirates">United Arab Emirates</option>
+                    <option value="Singapore">Singapore</option>
+                    <option value="Germany">Germany</option>
+                  </select>
+                </div>
+
+                <div class="form-field">
+                  <label for="prefTimezone">Timezone</label>
+                  <select id="prefTimezone" [(ngModel)]="prefsForm.timezone" (ngModelChange)="onRegionalPreviewChange()">
+                    <option value="Asia/Kolkata">Asia/Kolkata (IST, UTC+05:30)</option>
+                    <option value="UTC">UTC (Coordinated Universal Time)</option>
+                    <option value="Asia/Dubai">Asia/Dubai (GST, UTC+04:00)</option>
+                    <option value="Asia/Singapore">Asia/Singapore (SGT, UTC+08:00)</option>
+                    <option value="Europe/London">Europe/London (GMT/BST)</option>
+                    <option value="America/New_York">America/New_York (EST/EDT)</option>
+                  </select>
+                </div>
+
+                <div class="form-field">
+                  <label for="prefCurrency">Currency (Display Format)</label>
+                  <select id="prefCurrency" [(ngModel)]="prefsForm.currency" (ngModelChange)="onRegionalPreviewChange()">
+                    <option value="INR">INR (₹)</option>
+                    <option value="USD">USD ($)</option>
+                    <option value="EUR">EUR (€)</option>
+                    <option value="GBP">GBP (£)</option>
+                    <option value="AED">AED (AED)</option>
+                    <option value="SGD">SGD (S$)</option>
+                  </select>
+                </div>
+
+                <div class="form-field">
+                  <label for="prefDateFmt">Date Format</label>
+                  <select id="prefDateFmt" [(ngModel)]="prefsForm.dateFormat" (ngModelChange)="onRegionalPreviewChange()">
+                    <option value="DD/MM/YYYY">DD/MM/YYYY (e.g. 04/12/2026)</option>
+                    <option value="MM/DD/YYYY">MM/DD/YYYY (e.g. 12/04/2026)</option>
+                    <option value="YYYY-MM-DD">YYYY-MM-DD (e.g. 2026-12-04)</option>
+                  </select>
+                </div>
+
+                <div class="form-field">
+                  <label for="prefTimeFmt">Time Format</label>
+                  <select id="prefTimeFmt" [(ngModel)]="prefsForm.timeFormat" (ngModelChange)="onRegionalPreviewChange()">
+                    <option value="12h">12-hour (e.g. 02:30 PM)</option>
+                    <option value="24h">24-hour (e.g. 14:30)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="regional-preview-bar">
+                <span class="preview-chip">Date: <strong>{{ prefsService.formatDate(sampleDate) }}</strong></span>
+                <span class="preview-chip">Time: <strong>{{ prefsService.formatTime(sampleDate) }}</strong></span>
+                <span class="preview-chip">Amount: <strong>{{ prefsService.formatCurrency(15000) }}</strong></span>
+              </div>
+
+              <div class="card-footer-actions">
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  [disabled]="savingPrefs()"
+                  (click)="savePreferences()"
+                >
+                  {{ savingPrefs() ? 'Saving...' : 'Save Changes' }}
+                </button>
               </div>
             </div>
+          </section>
 
-            <!-- Dropdown Options Builder -->
-            <div class="options-builder-box" *ngIf="newFieldType === 'select' || newFieldType === 'multiselect'">
-              <label class="block-label">Dropdown Options</label>
-              <div class="options-tags">
-                <span *ngFor="let opt of newOptions; let i = index" class="opt-tag">
-                  {{ opt }}
-                  <button type="button" class="del-opt" (click)="removeOption(i)">✕</button>
-                </span>
+          <!-- 3. NOTIFICATIONS -->
+          <section *ngIf="activeSection === 'notifications'" class="section-stack">
+            <div class="settings-card">
+              <div class="card-header-row">
+                <div>
+                  <h2 class="card-title">In-App Notifications</h2>
+                  <p class="card-desc">Control real-time toast and operational alerts shown inside V4Journey.</p>
+                </div>
+                <span class="unsaved-pill" *ngIf="prefsDirty">Unsaved changes</span>
               </div>
-              <div class="add-opt-row">
-                <input
-                  type="text"
-                  [(ngModel)]="tempOptionText"
-                  placeholder="New option name"
-                  (keyup.enter)="addOption()"
-                />
-                <button type="button" class="btn btn-secondary btn-sm" (click)="addOption()">+ Add</button>
-              </div>
-            </div>
 
-            <div class="checkbox-row">
-              <label>
-                <input type="checkbox" [(ngModel)]="newIsRequired" /> Required Field
-              </label>
-              <label>
-                <input type="checkbox" [(ngModel)]="newShowInTable" /> Show in Table
-              </label>
-            </div>
+              <div class="notif-list">
+                <label class="notif-row master-row">
+                  <div>
+                    <strong>Enable In-App Notifications</strong>
+                    <small>Master switch for all operational alerts inside the app.</small>
+                  </div>
+                  <input type="checkbox" [(ngModel)]="prefsForm.notifications.inAppEnabled" (ngModelChange)="markPrefsDirty()" />
+                </label>
 
-            <!-- Live Preview Box -->
-            <div class="preview-box">
-              <span class="preview-label">Form Preview:</span>
-              <div class="preview-field">
-                <label>{{ newFieldLabel || 'Sample Field' }} <span class="req" *ngIf="newIsRequired">*</span></label>
-                <input *ngIf="newFieldType === 'text' || newFieldType === 'email' || newFieldType === 'url' || newFieldType === 'phone'" type="text" [placeholder]="newDefaultValue || ''" disabled />
-                <textarea *ngIf="newFieldType === 'textarea'" rows="2" [placeholder]="newDefaultValue || ''" disabled></textarea>
-                <input *ngIf="newFieldType === 'number' || newFieldType === 'currency'" type="number" [placeholder]="newDefaultValue || '0'" disabled />
-                <input *ngIf="newFieldType === 'date'" type="date" disabled />
-                <input *ngIf="newFieldType === 'time'" type="time" disabled />
-                <select *ngIf="newFieldType === 'select' || newFieldType === 'multiselect'" disabled>
-                  <option *ngFor="let opt of newOptions">{{ opt }}</option>
-                </select>
-                <label *ngIf="newFieldType === 'boolean'" class="chk-label">
-                  <input type="checkbox" disabled /> Checkbox
+                <label class="notif-row" [class.disabled-row]="!prefsForm.notifications.inAppEnabled">
+                  <div>
+                    <strong>New confirmed booking</strong>
+                    <small>Alert when a traveller submits a booking from the public trip link.</small>
+                  </div>
+                  <input
+                    type="checkbox"
+                    [disabled]="!prefsForm.notifications.inAppEnabled"
+                    [(ngModel)]="prefsForm.notifications.bookingConfirmed"
+                    (ngModelChange)="markPrefsDirty()"
+                  />
+                </label>
+
+                <label class="notif-row" [class.disabled-row]="!prefsForm.notifications.inAppEnabled">
+                  <div>
+                    <strong>Successful payment</strong>
+                    <small>Alert when a traveller payment is recorded successfully.</small>
+                  </div>
+                  <input
+                    type="checkbox"
+                    [disabled]="!prefsForm.notifications.inAppEnabled"
+                    [(ngModel)]="prefsForm.notifications.paymentSuccess"
+                    (ngModelChange)="markPrefsDirty()"
+                  />
+                </label>
+
+                <label class="notif-row" [class.disabled-row]="!prefsForm.notifications.inAppEnabled">
+                  <div>
+                    <strong>Failed payment</strong>
+                    <small>Alert when a payment recording or validation fails.</small>
+                  </div>
+                  <input
+                    type="checkbox"
+                    [disabled]="!prefsForm.notifications.inAppEnabled"
+                    [(ngModel)]="prefsForm.notifications.paymentFailed"
+                    (ngModelChange)="markPrefsDirty()"
+                  />
+                </label>
+
+                <label class="notif-row" [class.disabled-row]="!prefsForm.notifications.inAppEnabled">
+                  <div>
+                    <strong>Trip starting soon</strong>
+                    <small>Highlight upcoming departures and readiness checks.</small>
+                  </div>
+                  <input
+                    type="checkbox"
+                    [disabled]="!prefsForm.notifications.inAppEnabled"
+                    [(ngModel)]="prefsForm.notifications.tripStartingSoon"
+                    (ngModelChange)="markPrefsDirty()"
+                  />
+                </label>
+
+                <label class="notif-row" [class.disabled-row]="!prefsForm.notifications.inAppEnabled">
+                  <div>
+                    <strong>Traveller updates</strong>
+                    <small>Alert when travellers are added, updated, or removed.</small>
+                  </div>
+                  <input
+                    type="checkbox"
+                    [disabled]="!prefsForm.notifications.inAppEnabled"
+                    [(ngModel)]="prefsForm.notifications.travellerUpdates"
+                    (ngModelChange)="markPrefsDirty()"
+                  />
+                </label>
+
+                <label class="notif-row" [class.disabled-row]="!prefsForm.notifications.inAppEnabled">
+                  <div>
+                    <strong>Team-related updates</strong>
+                    <small>Alert when team members are assigned or updated.</small>
+                  </div>
+                  <input
+                    type="checkbox"
+                    [disabled]="!prefsForm.notifications.inAppEnabled"
+                    [(ngModel)]="prefsForm.notifications.teamUpdates"
+                    (ngModelChange)="markPrefsDirty()"
+                  />
                 </label>
               </div>
+
+              <div class="card-footer-actions">
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  [disabled]="savingPrefs()"
+                  (click)="savePreferences()"
+                >
+                  {{ savingPrefs() ? 'Saving...' : 'Save Changes' }}
+                </button>
+              </div>
             </div>
-          </div>
-          <div class="modal-footer">
-            <button class="btn btn-secondary" (click)="showAddModal = false">Cancel</button>
-            <button class="btn btn-primary" (click)="commitCustomField()">Create Field</button>
-          </div>
-        </div>
+
+            <div class="settings-card unavailable-card">
+              <div class="card-header-row" style="margin-bottom: 0;">
+                <div>
+                  <h2 class="card-title">Email Notifications</h2>
+                  <p class="card-desc">SMTP / outbound email delivery is not configured on this server. In-app notifications remain active.</p>
+                </div>
+                <span class="unavailable-pill">Unavailable</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- 4. ACCOUNT & SECURITY -->
+          <section *ngIf="activeSection === 'security'" class="section-stack">
+            <div class="settings-card">
+              <div class="card-header-row">
+                <div>
+                  <h2 class="card-title">Signed-In Account</h2>
+                  <p class="card-desc">Your personal user account details.</p>
+                </div>
+                <span class="active-session-pill">Active Session</span>
+              </div>
+
+              <div class="account-summary">
+                <div class="account-avatar">{{ getUserInitial() }}</div>
+                <div class="account-meta">
+                  <strong>{{ auth.currentUser()?.fullName }}</strong>
+                  <span>{{ auth.currentUser()?.email }}</span>
+                  <span class="role-badge">{{ auth.currentUser()?.role }}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-card">
+              <div class="card-header-row">
+                <div>
+                  <h2 class="card-title">Change Password</h2>
+                  <p class="card-desc">Update your account password. Minimum 6 characters required.</p>
+                </div>
+              </div>
+
+              <div class="form-grid-2">
+                <div class="form-field full-span">
+                  <label for="curPwd">Current Password <span class="req">*</span></label>
+                  <input
+                    id="curPwd"
+                    type="password"
+                    [(ngModel)]="currentPassword"
+                    placeholder="Enter current password"
+                    autocomplete="current-password"
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label for="newPwd">New Password <span class="req">*</span></label>
+                  <input
+                    id="newPwd"
+                    type="password"
+                    [(ngModel)]="newPassword"
+                    placeholder="At least 6 characters"
+                    autocomplete="new-password"
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label for="confirmPwd">Confirm New Password <span class="req">*</span></label>
+                  <input
+                    id="confirmPwd"
+                    type="password"
+                    [(ngModel)]="confirmPassword"
+                    placeholder="Re-enter new password"
+                    autocomplete="new-password"
+                  />
+                </div>
+              </div>
+
+              <span class="err-text" *ngIf="passwordError">{{ passwordError }}</span>
+
+              <div class="card-footer-actions">
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  [disabled]="changingPassword()"
+                  (click)="submitChangePassword()"
+                >
+                  {{ changingPassword() ? 'Updating...' : 'Update Password' }}
+                </button>
+              </div>
+            </div>
+
+            <div class="settings-card">
+              <div class="card-header-row" style="margin-bottom: 0; align-items: center;">
+                <div>
+                  <h2 class="card-title">Session</h2>
+                  <p class="card-desc">Sign out of your V4Journey session on this browser.</p>
+                </div>
+                <button type="button" class="btn btn-danger-outline" (click)="showSignOutConfirm = true">
+                  Sign Out
+                </button>
+              </div>
+            </div>
+          </section>
+        </main>
       </div>
+
+      <app-confirm-dialog
+        [open]="showSignOutConfirm"
+        title="Sign Out"
+        message="Are you sure you want to sign out of your V4Journey session?"
+        confirmLabel="Sign Out"
+        variant="danger"
+        (confirmed)="confirmSignOut()"
+        (cancelled)="showSignOutConfirm = false"
+      />
     </div>
   `,
   styles: [`
     .settings-page {
-      padding: 24px 32px;
-      max-width: 1440px;
+      padding: 28px 32px;
+      max-width: 1280px;
       margin: 0 auto;
     }
 
@@ -386,41 +651,85 @@ import { CustomField, ResourceType } from '../../models/models';
     }
 
     .page-title {
-      font-size: 1.55rem;
+      font-size: 1.6rem;
       font-weight: 800;
-      color: #fff;
+      color: var(--text-main);
     }
 
     .page-subtitle {
-      font-size: 0.84rem;
+      font-size: 0.88rem;
       color: var(--text-muted);
-      margin-top: 3px;
+      margin-top: 4px;
     }
 
-    .settings-tabs {
+    .settings-shell {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    /* Left Navigation */
+    .settings-nav {
       display: flex;
-      gap: 12px;
-      margin-bottom: 24px;
-      border-bottom: 1px solid #232332;
-      padding-bottom: 10px;
+      flex-direction: column;
+      gap: 6px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 10px;
+      position: sticky;
+      top: 84px;
     }
 
-    .settings-tabs button {
-      padding: 8px 18px;
-      font-size: 0.86rem;
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      text-align: left;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 0.88rem;
       font-weight: 600;
       color: var(--text-muted);
-      border-radius: var(--radius-sm);
+      background: transparent;
+      transition: all 0.15s ease;
     }
 
-    .settings-tabs button.active {
-      background: var(--primary);
-      color: #fff;
+    .nav-item:hover {
+      background: var(--bg-card-hover);
+      color: var(--text-main);
+    }
+
+    .nav-item.active {
+      background: var(--primary-light);
+      color: var(--primary);
+    }
+
+    .nav-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      opacity: 0.45;
+      flex-shrink: 0;
+    }
+
+    .nav-item.active .nav-dot {
+      opacity: 1;
+    }
+
+    /* Content Cards */
+    .section-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
     }
 
     .settings-card {
-      background: #14141c;
-      border: 1px solid #232330;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
       border-radius: var(--radius-md);
       padding: 24px;
     }
@@ -429,345 +738,444 @@ import { CustomField, ResourceType } from '../../models/models';
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
+      gap: 14px;
       margin-bottom: 20px;
     }
 
-    .card-heading {
-      font-size: 1.15rem;
+    .card-title {
+      font-size: 1.08rem;
       font-weight: 700;
-      color: #fff;
-      margin-bottom: 4px;
+      color: var(--text-main);
     }
 
-    .card-subheading {
-      font-size: 0.82rem;
+    .card-desc {
+      font-size: 0.83rem;
       color: var(--text-muted);
+      margin-top: 4px;
     }
 
-    /* Module Scope Selector */
-    .module-pills-row {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      margin-bottom: 18px;
-      background: #191924;
-      border: 1px solid #272738;
-      border-radius: var(--radius-sm);
-      padding: 10px 16px;
-    }
-
-    .pills-label {
-      font-size: 0.8rem;
+    .unsaved-pill {
+      font-size: 0.74rem;
       font-weight: 700;
-      color: #fff;
+      color: #f59e0b;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      padding: 4px 10px;
+      border-radius: 999px;
       white-space: nowrap;
     }
 
-    .module-pills-track {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
+    .loading-banner {
+      padding: 18px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.86rem;
     }
 
-    .module-pill {
-      background: #20202e;
-      border: 1px solid #2c2c3e;
-      border-radius: 16px;
-      padding: 4px 12px;
-      font-size: 0.78rem;
-      color: #c4c4d6;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-
-    .module-pill.active {
-      background: var(--primary);
-      border-color: var(--primary);
-      color: #fff;
-      font-weight: 600;
-    }
-
-    .order-btns {
-      display: flex;
-      gap: 4px;
-    }
-
-    .btn-micro {
-      background: #212130;
-      border: 1px solid #2f2f42;
-      color: #fff;
-      width: 22px;
-      height: 22px;
-      border-radius: 3px;
-      font-size: 0.72rem;
-      cursor: pointer;
-    }
-
-    .btn-micro:disabled { opacity: 0.3; cursor: not-allowed; }
-
-    .entity-pill {
-      background: #1e1e2d;
-      border: 1px solid #29293e;
-      padding: 2px 8px;
-      border-radius: 4px;
-      font-size: 0.76rem;
-      color: #38bdf8;
-    }
-
-    .type-badge {
-      font-size: 0.76rem;
-      color: #a78bfa;
-    }
-
-    .status-badge {
-      font-size: 0.74rem;
-      padding: 2px 8px;
-      border-radius: 10px;
-      background: #064e3b;
-      color: #34d399;
-    }
-
-    .status-badge.archived {
-      background: #292524;
-      color: #a8a29e;
-    }
-
-    .archived-row {
-      opacity: 0.6;
-    }
-
-    .btn-text {
-      background: none;
-      border: none;
-      cursor: pointer;
-      font-size: 0.78rem;
-      font-weight: 600;
-    }
-
-    .text-warning { color: #f59e0b; }
-    .text-success { color: #10b981; }
-
-    /* Modals */
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.75);
-      backdrop-filter: blur(4px);
-      z-index: 1000;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .modal-content {
-      background: #181824;
-      border: 1px solid #2c2c3e;
-      border-radius: var(--radius-md);
-      width: 100%;
-      max-width: 540px;
-      padding: 24px;
-    }
-
-    .modal-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 16px;
-    }
-
-    .modal-header h3 {
-      font-size: 1.15rem;
-      font-weight: 700;
-      color: #fff;
-    }
-
-    .close-x {
-      background: none;
-      border: none;
-      color: #fff;
-      font-size: 1.1rem;
-      cursor: pointer;
-    }
-
-    .form-row {
+    .form-grid-2 {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 14px;
+      gap: 16px;
     }
 
     .form-field {
       display: flex;
       flex-direction: column;
       gap: 6px;
-      margin-bottom: 12px;
+    }
+
+    .form-field.full-span {
+      grid-column: 1 / -1;
     }
 
     label {
-      font-size: 0.78rem;
+      font-size: 0.8rem;
       font-weight: 600;
       color: var(--text-muted);
     }
 
-    .req { color: var(--primary); }
+    .req {
+      color: var(--primary);
+    }
 
-    input, select, textarea {
-      background: #1f1f2e;
-      border: 1px solid #2d2d42;
-      border-radius: var(--radius-sm);
-      padding: 9px 12px;
-      color: #fff;
-      font-size: 0.86rem;
+    input:not([type="checkbox"]):not([type="color"]), select, textarea {
       width: 100%;
-    }
-
-    .options-builder-box {
-      background: #1a1a28;
-      border: 1px solid #29293e;
+      background: var(--bg-input);
+      border: 1px solid var(--bg-input-border);
       border-radius: var(--radius-sm);
-      padding: 12px;
-      margin-bottom: 12px;
+      padding: 10px 12px;
+      color: var(--text-main);
+      font-size: 0.86rem;
     }
 
-    .options-tags {
+    input.input-invalid {
+      border-color: var(--danger);
+    }
+
+    .err-text {
+      color: var(--danger);
+      font-size: 0.76rem;
+      margin-top: 2px;
+      display: block;
+    }
+
+    /* Branding */
+    .branding-row {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      padding: 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-color);
+      background: var(--bg-input);
+    }
+
+    .logo-preview-box {
+      width: 68px;
+      height: 68px;
+      border-radius: 12px;
+      border: 1px solid var(--border-light);
+      background: var(--bg-card);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .logo-preview-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .logo-fallback {
+      font-size: 1.4rem;
+      font-weight: 800;
+      color: var(--primary);
+    }
+
+    .logo-actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
-      margin-bottom: 8px;
-    }
-
-    .opt-tag {
-      background: #252538;
-      color: #fff;
-      padding: 3px 8px;
-      border-radius: 4px;
-      font-size: 0.76rem;
-      display: flex;
       align-items: center;
-      gap: 6px;
-    }
-
-    .del-opt {
-      background: none;
-      border: none;
-      color: #ef4444;
-      cursor: pointer;
-      font-size: 0.76rem;
-    }
-
-    .add-opt-row {
-      display: flex;
-      gap: 8px;
-    }
-
-    .checkbox-row {
-      display: flex;
-      gap: 20px;
-      margin: 12px 0;
-      font-size: 0.82rem;
-      color: #c4c4d6;
-    }
-
-    .preview-box {
-      background: #151520;
-      border: 1px dashed #2e2e42;
-      border-radius: var(--radius-sm);
-      padding: 12px;
-      margin-top: 14px;
-    }
-
-    .preview-label {
-      font-size: 0.74rem;
-      font-weight: 700;
-      color: var(--primary);
-      display: block;
-      margin-bottom: 6px;
-    }
-
-    .preview-field input, .preview-field select, .preview-field textarea {
-      opacity: 0.8;
-    }
-
-    .modal-footer {
-      display: flex;
-      justify-content: flex-end;
       gap: 10px;
-      margin-top: 18px;
     }
 
-    /* Tenancy & Config */
-    .tenant-switcher-box {
-      background: #1a1a28;
-      border: 1px solid #28283a;
-      border-radius: var(--radius-sm);
-      padding: 20px;
+    .upload-label {
+      cursor: pointer;
+    }
+
+    .hint-text {
+      width: 100%;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+
+    .color-picker-row {
       display: flex;
-      justify-content: space-between;
       align-items: center;
+      gap: 10px;
     }
 
-    .t-lbl { font-size: 0.76rem; color: var(--text-muted); }
-    .t-name { font-size: 1.25rem; font-weight: 800; color: #fff; margin: 4px 0; }
-    .t-slug { font-size: 0.8rem; color: #38bdf8; }
+    .color-swatch-input {
+      width: 44px;
+      height: 38px;
+      padding: 2px;
+      border-radius: 6px;
+      border: 1px solid var(--border-light);
+      background: var(--bg-input);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
 
-    .switch-actions { display: flex; gap: 12px; }
-
-    .types-grid {
+    /* Appearance Theme Cards */
+    .theme-options-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-      gap: 18px;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 18px;
     }
 
-    .type-box {
-      background: #1a1a28;
-      border: 1px solid #28283a;
-      border-radius: var(--radius-sm);
-      padding: 18px;
-    }
-
-    .type-box-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
-      padding-bottom: 8px;
-      border-bottom: 1px solid #242436;
-      color: #fff;
-    }
-
-    .config-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 20px;
-    }
-
-    .config-block {
-      background: #1a1a28;
-      border: 1px solid #28283a;
-      border-radius: var(--radius-sm);
-      padding: 18px;
-    }
-
-    .config-block-title {
-      font-size: 0.95rem;
-      font-weight: 700;
-      color: #fff;
-      margin-bottom: 12px;
-    }
-
-    .config-list {
-      list-style: none;
-      padding: 0;
+    .theme-card {
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      font-size: 0.82rem;
-      color: #c4c4d6;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-color);
+      background: var(--bg-input);
+      color: var(--text-main);
+      text-align: left;
     }
 
-    .empty-cell {
-      padding: 40px;
-      text-align: center;
+    .theme-card.selected {
+      border-color: var(--primary);
+      background: var(--primary-light);
+    }
+
+    .theme-card small {
+      font-size: 0.76rem;
       color: var(--text-muted);
+    }
+
+    .theme-preview {
+      width: 100%;
+      height: 36px;
+      border-radius: 6px;
+      border: 1px solid var(--border-light);
+    }
+
+    .dark-prev { background: linear-gradient(135deg, #0d0d12 60%, #1c1c28 60%); }
+    .light-prev { background: linear-gradient(135deg, #f8fafc 60%, #e2e8f0 60%); }
+    .system-prev { background: linear-gradient(135deg, #0d0d12 50%, #f8fafc 50%); }
+
+    .accent-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 8px;
+    }
+
+    .accent-swatches {
+      display: flex;
+      gap: 10px;
+    }
+
+    .swatch-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+    }
+
+    .swatch-btn.selected {
+      border-color: #fff;
+      box-shadow: 0 0 0 2px var(--primary);
+    }
+
+    .regional-preview-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+    }
+
+    .preview-chip {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      padding-right: 12px;
+    }
+
+    .preview-chip strong {
+      color: var(--text-main);
+    }
+
+    /* Notifications */
+    .notif-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .notif-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-color);
+      background: var(--bg-input);
+      cursor: pointer;
+    }
+
+    .notif-row.master-row {
+      border-color: var(--border-light);
+    }
+
+    .notif-row.disabled-row {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .notif-row strong {
+      display: block;
+      font-size: 0.86rem;
+      color: var(--text-main);
+    }
+
+    .notif-row small {
+      display: block;
+      font-size: 0.77rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .notif-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--primary);
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .unavailable-card {
+      opacity: 0.85;
+    }
+
+    .unavailable-pill {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+      padding: 4px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* Account & Security */
+    .active-session-pill {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: #10b981;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      padding: 4px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .account-summary {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .account-avatar {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: var(--primary);
+      color: #fff;
+      font-size: 1.25rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .account-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .account-meta strong {
+      font-size: 1rem;
+      color: var(--text-main);
+    }
+
+    .account-meta span {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .role-badge {
+      display: inline-block;
+      align-self: flex-start;
+      margin-top: 2px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem !important;
+      font-weight: 700;
+      color: var(--primary) !important;
+      background: var(--primary-light);
+    }
+
+    /* Footer Buttons */
+    .card-footer-actions {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border-color);
+    }
+
+    .btn {
+      padding: 10px 18px;
+      border-radius: var(--radius-sm);
+      font-size: 0.86rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.06);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      color: var(--text-main);
+    }
+
+    .btn-ghost-danger {
+      background: transparent;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: var(--danger);
+    }
+
+    .btn-danger-outline {
+      background: transparent;
+      border: 1px solid var(--danger);
+      color: var(--danger);
+    }
+
+    .btn-danger-outline:hover {
+      background: var(--danger-bg);
+    }
+
+    @media (max-width: 860px) {
+      .settings-page {
+        padding: 18px 16px;
+      }
+      .settings-shell {
+        grid-template-columns: 1fr;
+      }
+      .settings-nav {
+        position: static;
+        flex-direction: row;
+        overflow-x: auto;
+      }
+      .nav-item {
+        width: auto;
+        white-space: nowrap;
+      }
+      .form-grid-2, .theme-options-grid {
+        grid-template-columns: 1fr;
+      }
     }
   `]
 })
@@ -775,171 +1183,244 @@ export class SettingsComponent implements OnInit {
   private api = inject(ApiService);
   auth = inject(AuthService);
   private toast = inject(ToastService);
+  prefsService = inject(PreferencesService);
+  private cdr = inject(ChangeDetectorRef);
 
-  activeTab = 'custom-fields';
+  activeSection: SettingsSection = 'organization';
+  sampleDate = new Date();
+  accentPresets = ['#ff4500', '#2563eb', '#059669', '#9333ea', '#e11d48'];
 
-  availableModules = [
-    'Trip',
-    'Traveller',
-    'TeamMember',
-    'Vehicle',
-    'Hotel',
-    'Restaurant',
-    'Lodge',
-    'Guide',
-    'Driver',
-    'Activity'
-  ];
-  selectedModule = 'Trip';
+  orgLoading = signal(true);
+  savingOrg = signal(false);
+  uploadingLogo = signal(false);
+  savingPrefs = signal(false);
+  changingPassword = signal(false);
 
-  customFields = signal<CustomField[]>([]);
-  resourceTypes = signal<ResourceType[]>([]);
+  orgDirty = false;
+  prefsDirty = false;
+  showSignOutConfirm = false;
 
-  // Add Custom Field Modal State
-  showAddModal = false;
-  newTargetEntity = 'Trip';
-  newFieldLabel = '';
-  newFieldKey = '';
-  newFieldType = 'text';
-  newDefaultValue = '';
-  newIsRequired = false;
-  newShowInTable = true;
-  newOptions: string[] = ['Standard', 'Deluxe', 'Premium'];
-  tempOptionText = '';
+  orgForm: OrgProfileForm = {
+    name: '',
+    displayName: '',
+    logoUrl: '',
+    businessEmail: '',
+    contactPhone: '',
+    website: '',
+    address: '',
+    city: '',
+    state: '',
+    country: 'India',
+    postalCode: '',
+    primaryColor: '#ff4500',
+    description: ''
+  };
+  orgErrors: Record<string, string> = {};
 
-  // Org Profile State
-  orgName = 'V4Journey Travels';
-  orgPhone = '+91 9442892326';
-  orgEmail = 'bookings@v4journey.com';
-  orgCity = 'Tirunelveli, Tamil Nadu';
+  prefsForm: UserPreferences = structuredClone(DEFAULT_USER_PREFERENCES);
 
-  tenant1 = { id: '00000000-0000-0000-0000-000000000001', name: 'V4Journey' };
-  tenant2 = { id: '00000000-0000-0000-0000-000000000002', name: 'ExploreRoots' };
+  currentPassword = '';
+  newPassword = '';
+  confirmPassword = '';
+  passwordError = '';
 
   ngOnInit() {
-    this.loadCustomFields();
-    this.loadResourceTypes();
+    this.loadOrganizationProfile();
+    this.prefsForm = structuredClone(this.prefsService.preferences());
+    this.prefsService.loadFromServer();
   }
 
-  loadCustomFields() {
-    this.api.getCustomFields(undefined, true).subscribe({
-      next: data => this.customFields.set(data)
+  private loadOrganizationProfile() {
+    this.orgLoading.set(true);
+    this.api.getOrganizationProfile().subscribe({
+      next: res => {
+        this.orgForm = {
+          name: res.name || '',
+          displayName: res.displayName || res.name || '',
+          logoUrl: res.logoUrl || '',
+          businessEmail: res.businessEmail || '',
+          contactPhone: res.contactPhone || '',
+          website: res.website || '',
+          address: res.address || '',
+          city: res.city || '',
+          state: res.state || '',
+          country: res.country || 'India',
+          postalCode: res.postalCode || '',
+          primaryColor: res.primaryColor || '#ff4500',
+          description: res.description || ''
+        };
+        this.orgDirty = false;
+        this.orgLoading.set(false);
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.orgForm.name = this.auth.currentTenant()?.name || '';
+        this.orgForm.displayName = this.orgForm.name;
+        this.orgForm.logoUrl = this.auth.currentTenant()?.logoUrl || '';
+        this.orgLoading.set(false);
+        this.cdr.markForCheck();
+      }
     });
   }
 
-  loadResourceTypes() {
-    this.api.getResourceTypes().subscribe({
-      next: types => this.resourceTypes.set(types)
+  markOrgDirty() {
+    this.orgDirty = true;
+    this.orgErrors = {};
+  }
+
+  markPrefsDirty() {
+    this.prefsDirty = true;
+  }
+
+  setTheme(theme: 'dark' | 'light' | 'system') {
+    this.prefsForm.theme = theme;
+    this.prefsDirty = true;
+    this.prefsService.applyTheme(this.prefsForm);
+  }
+
+  setAccentColor(color: string) {
+    this.prefsForm.accentColor = color;
+    this.prefsDirty = true;
+    this.prefsService.applyTheme(this.prefsForm);
+  }
+
+  onRegionalPreviewChange() {
+    this.prefsDirty = true;
+    this.prefsService.preferences.set(structuredClone(this.prefsForm));
+  }
+
+  onLogoSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    this.uploadingLogo.set(true);
+    this.api.uploadFile(file, 'logos').subscribe({
+      next: res => {
+        this.orgForm.logoUrl = res.fileUrl;
+        this.orgDirty = true;
+        this.uploadingLogo.set(false);
+        this.toast.success('Organization logo uploaded.');
+        this.cdr.markForCheck();
+      },
+      error: err => {
+        this.uploadingLogo.set(false);
+        this.toast.error(err?.error?.message || 'Failed to upload logo.');
+        this.cdr.markForCheck();
+      }
     });
   }
 
-  selectModule(mod: string) {
-    this.selectedModule = mod;
+  removeLogo() {
+    this.orgForm.logoUrl = '';
+    this.orgDirty = true;
   }
 
-  filteredFields(): CustomField[] {
-    return this.customFields().filter(f => f.targetEntity.toLowerCase() === this.selectedModule.toLowerCase());
+  resolveAssetUrl(url?: string): string {
+    return this.api.resolveAssetUrl(url);
   }
 
-  openAddFieldModal() {
-    this.newTargetEntity = this.selectedModule;
-    this.newFieldLabel = '';
-    this.newFieldKey = '';
-    this.newFieldType = 'text';
-    this.newDefaultValue = '';
-    this.newIsRequired = false;
-    this.newShowInTable = true;
-    this.newOptions = ['Option 1', 'Option 2', 'Option 3'];
-    this.tempOptionText = '';
-    this.showAddModal = true;
+  getOrgInitial(): string {
+    return (this.orgForm.name || 'V').charAt(0).toUpperCase();
   }
 
-  onLabelInput() {
-    if (!this.newFieldKey || this.newFieldKey.startsWith(this.newFieldLabel.substring(0, 3).toLowerCase())) {
-      this.newFieldKey = this.newFieldLabel
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, '_')
-        .replace(/_+/g, '_')
-        .replace(/^_|_$/g, '');
+  getUserInitial(): string {
+    return (this.auth.currentUser()?.fullName || 'U').charAt(0).toUpperCase();
+  }
+
+  saveOrganization() {
+    const errors: Record<string, string> = {};
+    if (!this.orgForm.name.trim()) {
+      errors['name'] = 'Organization / Travel Agency Name is required.';
     }
-  }
-
-  addOption() {
-    if (this.tempOptionText.trim()) {
-      this.newOptions.push(this.tempOptionText.trim());
-      this.tempOptionText = '';
+    if (this.orgForm.businessEmail.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(this.orgForm.businessEmail.trim())) {
+      errors['businessEmail'] = 'Please enter a valid business email address.';
     }
-  }
-
-  removeOption(index: number) {
-    this.newOptions.splice(index, 1);
-  }
-
-  commitCustomField() {
-    if (!this.newFieldLabel.trim()) {
-      this.toast.error('Field Label is required.');
+    if (this.orgForm.contactPhone.trim() && !/^[\+\d][\d\s\-\(\)]{6,20}$/.test(this.orgForm.contactPhone.trim())) {
+      errors['contactPhone'] = 'Please enter a valid contact phone number.';
+    }
+    this.orgErrors = errors;
+    if (Object.keys(errors).length > 0) {
+      this.toast.error(Object.values(errors)[0]);
       return;
     }
 
-    const payload = {
-      targetEntity: this.newTargetEntity,
-      fieldKey: this.newFieldKey.trim() || this.newFieldLabel.toLowerCase().replace(/[^a-z0-9]/g, '_'),
-      fieldLabel: this.newFieldLabel.trim(),
-      fieldType: this.newFieldType,
-      defaultValue: this.newDefaultValue.trim(),
-      isRequired: this.newIsRequired,
-      showInTable: this.newShowInTable,
-      optionsJson: (this.newFieldType === 'select' || this.newFieldType === 'multiselect')
-        ? JSON.stringify(this.newOptions)
-        : null
-    };
-
-    this.api.createCustomField(payload).subscribe({
-      next: () => {
-        this.toast.success(`Custom field added to module "${this.newTargetEntity}".`);
-        this.showAddModal = false;
-        this.loadCustomFields();
+    this.savingOrg.set(true);
+    this.api.updateOrganizationProfile(this.orgForm).subscribe({
+      next: res => {
+        this.orgDirty = false;
+        this.savingOrg.set(false);
+        if (res?.tenant) {
+          this.auth.switchTenant(res.tenant);
+        }
+        this.toast.success('Organization profile saved.');
+        this.cdr.markForCheck();
       },
       error: err => {
-        this.toast.error(err.error?.message || 'Failed to create custom field.');
+        this.savingOrg.set(false);
+        this.toast.error(err?.error?.message || 'Failed to save organization profile.');
+        this.cdr.markForCheck();
       }
     });
   }
 
-  toggleArchive(field: CustomField, archive: boolean) {
-    this.api.archiveCustomField(field.id, archive).subscribe({
+  savePreferences() {
+    this.savingPrefs.set(true);
+    this.prefsService.savePreferences(structuredClone(this.prefsForm)).subscribe({
+      next: saved => {
+        this.prefsForm = structuredClone(saved);
+        this.prefsDirty = false;
+        this.savingPrefs.set(false);
+        this.toast.success('Preferences saved.');
+        this.cdr.markForCheck();
+      },
+      error: err => {
+        this.savingPrefs.set(false);
+        this.toast.error(err?.error?.message || 'Failed to save preferences.');
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  submitChangePassword() {
+    this.passwordError = '';
+    if (!this.currentPassword || !this.newPassword || !this.confirmPassword) {
+      this.passwordError = 'Please fill in all password fields.';
+      return;
+    }
+    if (this.newPassword.length < 6) {
+      this.passwordError = 'New password must be at least 6 characters long.';
+      return;
+    }
+    if (this.newPassword !== this.confirmPassword) {
+      this.passwordError = 'New password and confirmation do not match.';
+      return;
+    }
+
+    this.changingPassword.set(true);
+    this.auth.changePassword({
+      currentPassword: this.currentPassword,
+      newPassword: this.newPassword
+    }).subscribe({
       next: () => {
-        this.toast.success(archive ? 'Field archived safely. Historical customer data remains intact.' : 'Field restored.');
-        this.loadCustomFields();
+        this.changingPassword.set(false);
+        this.currentPassword = '';
+        this.newPassword = '';
+        this.confirmPassword = '';
+        this.toast.success('Password updated successfully.');
+        this.cdr.markForCheck();
+      },
+      error: err => {
+        this.changingPassword.set(false);
+        this.passwordError = err?.error?.message || 'Failed to update password.';
+        this.toast.error(this.passwordError);
+        this.cdr.markForCheck();
       }
     });
   }
 
-  moveField(idx: number, delta: number) {
-    const list = this.filteredFields();
-    const targetIdx = idx + delta;
-    if (targetIdx < 0 || targetIdx >= list.length) return;
-
-    const temp = list[idx];
-    list[idx] = list[targetIdx];
-    list[targetIdx] = temp;
-
-    const fieldIds = list.map(f => f.id);
-    this.api.reorderCustomFields(fieldIds).subscribe({
-      next: () => {
-        this.loadCustomFields();
-      }
-    });
-  }
-
-  saveProfile() {
-    this.toast.success('Organization profile details saved.');
-  }
-
-  switchTenant(tenant: { id: string; name: string }) {
-    this.auth.setTenant({ id: tenant.id, name: tenant.name, slug: tenant.name.toLowerCase() });
-    this.toast.success(`Switched tenant context to ${tenant.name}.`);
-    this.loadCustomFields();
-    this.loadResourceTypes();
+  confirmSignOut() {
+    this.showSignOutConfirm = false;
+    this.auth.logout();
   }
 }

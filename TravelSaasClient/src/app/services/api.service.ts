@@ -41,6 +41,11 @@ export class ApiService {
   }
 
   private handleError = (error: any) => {
+    if (error.status === 401) {
+      this.auth.logout();
+      return throwError(() => error);
+    }
+
     const message = error.error?.message || error.message || 'Something went wrong. Please try again.';
     this.toast.error(message);
     return throwError(() => error);
@@ -63,8 +68,17 @@ export class ApiService {
     status?: string;
     tripId?: string;
     tripName?: string;
+    route?: string;
     category?: string;
     search?: string;
+    startDateOp?: string;
+    startDate?: string;
+    lastBookingDateOp?: string;
+    lastBookingDate?: string;
+    seatsOp?: string;
+    seats?: number | null;
+    amountOp?: string;
+    amount?: number | null;
     page?: number;
     pageSize?: number;
     sortBy?: string;
@@ -158,13 +172,58 @@ export class ApiService {
       .pipe(catchError(this.handleError));
   }
 
+  reorderSchedules(tripId: string, items: { scheduleId: string; sortOrder: number }[]): Observable<any> {
+    return this.http.post(`${this.baseUrl}/trips/${tripId}/schedules/reorder`, { items }, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
   assignTeamMember(tripId: string, assignment: any): Observable<any> {
     return this.http.post(`${this.baseUrl}/trips/${tripId}/team`, assignment, { headers: this.getHeaders() })
       .pipe(catchError(this.handleError));
   }
 
+  unassignTeamMember(tripId: string, assignmentId: string): Observable<any> {
+    return this.http.delete(`${this.baseUrl}/trips/${tripId}/team/${assignmentId}`, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
+  checkResourceConflict(tripId: string, resourceId: string): Observable<any> {
+    return this.http.get(`${this.baseUrl}/trips/${tripId}/resources/conflict?resourceId=${resourceId}`, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
   assignResource(tripId: string, assignment: any): Observable<any> {
     return this.http.post(`${this.baseUrl}/trips/${tripId}/resources`, assignment, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
+  unassignResource(tripId: string, assignmentId: string): Observable<any> {
+    return this.http.delete(`${this.baseUrl}/trips/${tripId}/resources/${assignmentId}`, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
+  confirmBookingRequest(tripId: string, bookingId: string): Observable<any> {
+    return this.http.post(`${this.baseUrl}/trips/${tripId}/bookings/${bookingId}/confirm`, {}, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
+  rejectBookingRequest(tripId: string, bookingId: string): Observable<any> {
+    return this.http.post(`${this.baseUrl}/trips/${tripId}/bookings/${bookingId}/reject`, {}, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
+  recordTravellerPayment(tripId: string, travellerId: string, payload: { amount: number; paymentMode: string; notes?: string }): Observable<any> {
+    return this.http.post(`${this.baseUrl}/trips/${tripId}/travellers/${travellerId}/payments`, payload, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
+  addTripExpense(tripId: string, payload: any): Observable<any> {
+    return this.http.post(`${this.baseUrl}/trips/${tripId}/expenses`, payload, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
+  deleteTripExpense(tripId: string, expenseId: string): Observable<any> {
+    return this.http.delete(`${this.baseUrl}/trips/${tripId}/expenses/${expenseId}`, { headers: this.getHeaders() })
       .pipe(catchError(this.handleError));
   }
 
@@ -176,6 +235,30 @@ export class ApiService {
   getPublicTrip(slug: string): Observable<PublicTrip> {
     return this.http.get<PublicTrip>(`${this.baseUrl}/public/trips/${slug}`)
       .pipe(catchError(this.handleError));
+  }
+
+  submitPublicBooking(slug: string, payload: any): Observable<any> {
+    return this.http.post(`${this.baseUrl}/public/trips/${slug}/book`, payload)
+      .pipe(catchError(this.handleError));
+  }
+
+  getPlacesStatus(): Observable<{ configured: boolean; provider: string; message: string }> {
+    return this.http.get<{ configured: boolean; provider: string; message: string }>(`${this.baseUrl}/public/places/status`)
+      .pipe(catchError(this.handleError));
+  }
+
+  autocompletePlaces(q: string): Observable<{ configured: boolean; provider?: string; suggestions: any[]; message?: string }> {
+    return this.http.get<{ configured: boolean; provider?: string; suggestions: any[]; message?: string }>(
+      `${this.baseUrl}/public/places/autocomplete`,
+      { params: new HttpParams().set('q', q) }
+    ).pipe(catchError(this.handleError));
+  }
+
+  getPlaceDetails(placeId: string): Observable<{ configured: boolean; place?: any }> {
+    return this.http.get<{ configured: boolean; place?: any }>(
+      `${this.baseUrl}/public/places/details`,
+      { params: new HttpParams().set('placeId', placeId) }
+    ).pipe(catchError(this.handleError));
   }
 
   // Resources
@@ -261,10 +344,11 @@ export class ApiService {
   }
 
   // Payments
-  getPayments(memberId?: string, tripId?: string): Observable<PaymentItem[]> {
+  getPayments(memberId?: string, tripId?: string, paymentType?: string): Observable<PaymentItem[]> {
     let params = new HttpParams();
     if (memberId) params = params.set('memberId', memberId);
     if (tripId) params = params.set('tripId', tripId);
+    if (paymentType) params = params.set('paymentType', paymentType);
 
     return this.http.get<PaymentItem[]>(`${this.baseUrl}/payments`, {
       headers: this.getHeaders(),
@@ -307,13 +391,39 @@ export class ApiService {
       .pipe(catchError(this.handleError));
   }
 
+  cloneTrip(id: string): Observable<{ id: string; tripCode: string; name: string; status: string }> {
+    return this.http.post<{ id: string; tripCode: string; name: string; status: string }>(`${this.baseUrl}/trips/${id}/clone`, {}, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
   // File Upload
   uploadFile(file: File, folder = 'general'): Observable<{ fileUrl: string; fileName: string }> {
     const formData = new FormData();
     formData.append('file', file);
 
-    return this.http.post<{ fileUrl: string; fileName: string }>(`${this.baseUrl}/uploads?folder=${folder}`, formData)
+    return this.http.post<{ fileUrl: string; fileName: string }>(`${this.baseUrl}/uploads?folder=${folder}`, formData, {
+      headers: this.getHeaders()
+    }).pipe(catchError(this.handleError));
+  }
+
+  // Settings & Organization Profile
+  getOrganizationProfile(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/settings/organization`, { headers: this.getHeaders() })
       .pipe(catchError(this.handleError));
+  }
+
+  updateOrganizationProfile(payload: any): Observable<any> {
+    return this.http.put<any>(`${this.baseUrl}/settings/organization`, payload, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
+  resolveAssetUrl(url?: string): string {
+    if (!url) return '';
+    if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:')) {
+      return url;
+    }
+    const origin = this.baseUrl.replace(/\/api$/, '');
+    return origin ? `${origin}${url.startsWith('/') ? '' : '/'}${url}` : url;
   }
 }
 

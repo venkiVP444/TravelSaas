@@ -21,6 +21,7 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
     });
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddHttpClient();
 builder.Services.AddOpenApi();
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -59,6 +60,10 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     }
     else
     {
+        if (builder.Environment.IsProduction() && (string.IsNullOrWhiteSpace(defaultConnString) || defaultConnString.StartsWith("__SET_VIA_ENV_VAR")))
+        {
+            throw new InvalidOperationException("CRITICAL CONFIGURATION ERROR: ConnectionStrings__DefaultConnection must be set in Production.");
+        }
         var pgConn = defaultConnString ?? "Host=127.0.0.1;Port=5433;Database=travelsaas_dev;Username=postgres;Password=;Pooling=true;MinPoolSize=5;MaxPoolSize=100;";
         options.UseNpgsql(pgConn, npgsqlOptions =>
         {
@@ -89,9 +94,9 @@ builder.Services.AddRateLimiter(options =>
 
 // 7. JWT Authentication & Strict Production Validation
 var jwtSecret = builder.Configuration["Jwt:Secret"] ?? "V4Journey_Super_Secret_Key_Production_Ready_2026_Minimum_32_Chars";
-if (builder.Environment.IsProduction() && (string.IsNullOrWhiteSpace(jwtSecret) || jwtSecret.Contains("Super_Secret_Key")))
+if (builder.Environment.IsProduction() && (string.IsNullOrWhiteSpace(jwtSecret) || jwtSecret.Contains("Super_Secret_Key") || jwtSecret.StartsWith("__SET_VIA_ENV_VAR") || jwtSecret.Length < 32))
 {
-    throw new InvalidOperationException("CRITICAL SECURITY ERROR: Production JWT Secret must be provided via environment variable (Jwt__Secret) and cannot use development default.");
+    throw new InvalidOperationException("CRITICAL SECURITY ERROR: Production JWT Secret must be provided via environment variable (Jwt__Secret) with at least 32 characters.");
 }
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -120,11 +125,15 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AppCors", policy =>
     {
-        if (builder.Environment.IsDevelopment() || string.IsNullOrWhiteSpace(allowedOriginsConfig) || allowedOriginsConfig == "*")
+        if (builder.Environment.IsDevelopment())
         {
             policy.AllowAnyOrigin()
                   .AllowAnyHeader()
                   .AllowAnyMethod();
+        }
+        else if (string.IsNullOrWhiteSpace(allowedOriginsConfig) || allowedOriginsConfig == "*")
+        {
+            throw new InvalidOperationException("CRITICAL SECURITY ERROR: Cors__AllowedOrigins must be explicitly configured in Production (cannot be '*' or empty).");
         }
         else
         {
@@ -162,8 +171,11 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// 10. Static Uploads File Serving
-var uploadsPath = Path.Combine(app.Environment.ContentRootPath, "uploads");
+// 10. Static Uploads File Serving (supports persistent volume via Storage:LocalRootPath)
+var configuredUploadsRoot = builder.Configuration["Storage:LocalRootPath"];
+var uploadsPath = !string.IsNullOrWhiteSpace(configuredUploadsRoot)
+    ? Path.GetFullPath(configuredUploadsRoot)
+    : Path.Combine(app.Environment.ContentRootPath, "uploads");
 if (!Directory.Exists(uploadsPath))
 {
     Directory.CreateDirectory(uploadsPath);

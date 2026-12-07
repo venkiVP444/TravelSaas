@@ -27,6 +27,9 @@ public class AppDbContext : DbContext
     public DbSet<ResourceFieldDefinition> ResourceFieldDefinitions => Set<ResourceFieldDefinition>();
     public DbSet<Resource> Resources => Set<Resource>();
     public DbSet<TripResourceAssignment> TripResourceAssignments => Set<TripResourceAssignment>();
+    public DbSet<BookingRequest> BookingRequests => Set<BookingRequest>();
+    public DbSet<BookingRequestPassenger> BookingRequestPassengers => Set<BookingRequestPassenger>();
+    public DbSet<TripExpense> TripExpenses => Set<TripExpense>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<CustomFieldDefinition> CustomFieldDefinitions => Set<CustomFieldDefinition>();
     public DbSet<ActivityLog> ActivityLogs => Set<ActivityLog>();
@@ -50,6 +53,9 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ResourceFieldDefinition>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<Resource>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<TripResourceAssignment>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<BookingRequest>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<BookingRequestPassenger>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<TripExpense>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<Payment>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<CustomFieldDefinition>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<ActivityLog>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
@@ -120,6 +126,18 @@ public class AppDbContext : DbContext
             .HasForeignKey(a => a.TripId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        modelBuilder.Entity<Trip>()
+            .HasMany(t => t.BookingRequests)
+            .WithOne()
+            .HasForeignKey(b => b.TripId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<Trip>()
+            .HasMany(t => t.Expenses)
+            .WithOne()
+            .HasForeignKey(e => e.TripId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         modelBuilder.Entity<ResourceType>()
             .HasMany(rt => rt.FieldDefinitions)
             .WithOne()
@@ -158,6 +176,12 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<CustomFieldDefinition>()
             .HasIndex(c => new { c.TenantId, c.TargetEntity, c.FieldKey })
             .IsUnique();
+
+        modelBuilder.Entity<BookingRequest>()
+            .HasMany(b => b.Passengers)
+            .WithOne()
+            .HasForeignKey(p => p.BookingRequestId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         // PostgreSQL JSONB native column types
         if (Database.IsNpgsql())

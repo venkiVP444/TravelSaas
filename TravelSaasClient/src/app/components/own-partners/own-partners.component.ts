@@ -1,15 +1,16 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, QueryList, ViewChildren, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../services/api.service';
 import { ToastService } from '../../services/toast.service';
 import { ResourceType, ResourceItem, ResourceField } from '../../models/models';
+import { ValidDateDirective } from '../../directives/valid-date.directive';
 
 @Component({
   selector: 'app-own-partners',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule],
+  imports: [CommonModule, RouterModule, FormsModule, ValidDateDirective],
   template: `
     <div class="partners-page">
       <!-- Header -->
@@ -181,15 +182,9 @@ import { ResourceType, ResourceItem, ResourceField } from '../../models/models';
 
           <div class="drawer-body">
             <!-- Standard Resource Attributes -->
-            <div class="form-row">
-              <div class="form-field">
-                <label>Resource ID / Code</label>
-                <input type="text" [(ngModel)]="currentResourceCode" placeholder="Auto-generated if empty" />
-              </div>
-              <div class="form-field">
-                <label>{{ getActiveTypeName() }} Name <span class="req">*</span></label>
-                <input type="text" [(ngModel)]="currentResourceName" placeholder="e.g. Honda Traveler or Grand Munnar" />
-              </div>
+            <div class="form-field">
+              <label>{{ getActiveTypeName() }} Name <span class="req">*</span></label>
+              <input type="text" [(ngModel)]="currentResourceName" placeholder="e.g. Honda Traveler or Grand Munnar" />
             </div>
 
             <div class="form-row">
@@ -261,6 +256,9 @@ import { ResourceType, ResourceItem, ResourceField } from '../../models/models';
                     *ngIf="field.dataType === 'date'"
                     type="date"
                     [(ngModel)]="dynamicValues[field.fieldKey]"
+                    appValidDate
+                    [dateLabel]="field.label"
+                    [dateRequired]="field.isRequired"
                   />
 
                   <!-- Dynamic Text Input (Default) -->
@@ -922,11 +920,30 @@ export class OwnPartnersComponent implements OnInit {
     this.showDrawer = true;
   }
 
+  @ViewChildren(ValidDateDirective) dateDirectives?: QueryList<ValidDateDirective>;
+
   closeDrawer() {
     this.showDrawer = false;
   }
 
   saveResource() {
+    let firstDateErr: string | null = null;
+    this.dateDirectives?.forEach(d => {
+      const err = d.evaluate(true);
+      if (err && !firstDateErr) firstDateErr = err;
+    });
+    if (firstDateErr) {
+      this.toast.error(firstDateErr);
+      setTimeout(() => {
+        const el = document.querySelector<HTMLElement>('.global-date-invalid');
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.focus();
+        }
+      });
+      return;
+    }
+
     if (!this.currentResourceName.trim()) {
       this.toast.error('Resource Name is required.');
       return;
@@ -937,7 +954,7 @@ export class OwnPartnersComponent implements OnInit {
 
     const payload = {
       resourceTypeId: activeType.id,
-      code: this.currentResourceCode,
+      code: this.isEditMode ? this.currentResourceCode : '',
       name: this.currentResourceName,
       ownership: this.currentOwnership,
       status: this.currentStatus,

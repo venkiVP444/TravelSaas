@@ -1,0 +1,191 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1557.740383333333 895.8" width="1557.740383333333" height="895.8" style="--bg:#18181B;--fg:#F4F4F5;--line:#71717A;--muted:#A1A1AA;--surface:#27272A;--border:#3F3F46;background:var(--bg)">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap');
+  text { font-family: 'Inter', system-ui, sans-serif; }
+  svg {
+    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */
+    --_text:          var(--fg);
+    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));
+    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));
+    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));
+    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));
+    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));
+    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));
+    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));
+    --_group-fill:    var(--bg);
+    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));
+    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));
+    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));
+  }
+</style>
+<defs>
+  <marker id="arrowhead" markerWidth="8" markerHeight="5" refX="7" refY="2.5" orient="auto">
+    <polygon points="0 0, 8 2.5, 0 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+  <marker id="arrowhead-start" markerWidth="8" markerHeight="5" refX="1" refY="2.5" orient="auto-start-reverse">
+    <polygon points="8 0, 0 2.5, 8 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+</defs>
+<polyline class="edge" data-from="LOGIN" data-to="DASHBOARD" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="482.3186333333331,165.5 482.3186333333331,213.5" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="DASHBOARD" data-to="TRIPS" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="482.3186333333331,250.4 482.3186333333331,285.475 254.4481666666665,285.475 254.4481666666665,320.55000000000007" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="DASHBOARD" data-to="TEAM" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="482.3186333333331,250.4 482.3186333333331,285.475 432.95466666666647,285.475 432.95466666666647,320.55000000000007" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="DASHBOARD" data-to="RES" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="482.3186333333331,250.4 482.3186333333331,285.475 627.7631666666664,285.475 627.7631666666664,320.55000000000007" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="DASHBOARD" data-to="SETTINGS" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="482.3186333333331,250.4 482.3186333333331,285.475 848.1361666666664,285.475 848.1361666666664,320.55000000000007" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="TRIPS" data-to="CREATE" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="+ Create Trip" points="226.33799999999985,357.45000000000005 226.33799999999985,452.5000000000002 223.44816666666645,452.5000000000002 223.44816666666645,520.8000000000002 194.9931999999999,520.8000000000002 194.9931999999999,532.8000000000002" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="CREATE" data-to="DRAFT_SAVED" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Save as Draft" points="169.16099999999983,569.7000000000002 169.16099999999983,686.0000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="CREATE" data-to="PREVIEW" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Preview" points="143.3287999999999,532.8000000000002 143.3287999999999,520.8000000000002 117.7636666666665,520.8000000000002 117.7636666666665,452.50000000000017 135.67106666666643,452.50000000000017 135.67106666666643,76.9" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="PREVIEW" data-to="CREATE" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Edit" points="89.2450666666665,76.9 89.2450666666665,452.50000000000017 66.94646666666654,452.50000000000017 66.94646666666654,520.8000000000002 91.66439999999989,520.8000000000002 91.66439999999989,532.8000000000002" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="PREVIEW" data-to="CREATED_MODAL" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Publish" points="182.09706666666648,76.9 182.09706666666648,88.9 1152.7606666666663,88.9 1152.7606666666663,169.2" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="CREATED_MODAL" data-to="BOOKING" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Go To Booking Page" points="1113.9059999999997,206.10000000000002 1113.9059999999997,242.10000000000002 1053.3186666666663,242.10000000000002 1053.3186666666663,320.55000000000007" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="CREATED_MODAL" data-to="PUBLIC" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Copy Public Link" points="1191.615333333333,206.10000000000002 1191.615333333333,218.10000000000014 1432.2983833333328,218.10000000000014 1432.2983833333328,320.55000000000007" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="TRIPS" data-to="DETAILS" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Select Existing Trip" points="282.55833333333317,357.45000000000005 282.55833333333317,371.30000000000007 304.39133333333314,371.30000000000007 304.39133333333314,415.6000000000001 429.30883333333315,415.6000000000001 429.30883333333315,451.60000000000014" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="BOOKING" data-to="TRAVELLERS" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Book Trip / Add Traveller" points="1104.5838666666664,357.45000000000005 1104.5838666666664,371.3000000000002 1311.254383333333,371.3000000000002 1311.254383333333,439.6000000000002 1338.7262166666665,439.6000000000002 1338.7262166666665,451.6000000000002" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="BOOKING" data-to="TEAM_ASSIGN" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Assign" points="1036.2302666666665,357.45000000000005 1036.2302666666665,383.3000000000002 883.6063833333332,383.3000000000002 883.6063833333332,451.60000000000014" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="BOOKING" data-to="RES_ASSIGN" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Allocate" points="1070.4070666666664,357.45000000000005 1070.4070666666664,395.3000000000002 1126.950383333333,395.3000000000002 1126.950383333333,451.60000000000014" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="PUBLIC" data-to="TRAVELLERS" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Customer Inquiry" points="1432.2983833333328,357.45000000000005 1432.2983833333328,439.6000000000002 1404.8265499999998,439.6000000000002 1404.8265499999998,451.6000000000002" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="BOOKING" data-to="DETAILS" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Trip Starts" points="1002.0534666666664,357.45000000000005 1002.0534666666664,371.30000000000007 549.1742666666665,371.30000000000007 549.1742666666665,415.6000000000001 465.7691666666665,415.6000000000001 465.7691666666665,451.60000000000014" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="DETAILS" data-to="TIMELINE" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Track Execution" points="465.7691666666665,488.5000000000001 465.7691666666665,500.5000000000001 491.79051666666646,500.5000000000001 491.7905166666666,580.8000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="DETAILS" data-to="CREATE" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Edit Trip" points="429.30883333333315,488.5000000000001 429.30883333333315,476.5000000000002 350.72155,476.5000000000002 350.72155,520.8000000000002 246.65759999999977,520.8000000000002 246.65759999999977,532.8000000000002" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="TIMELINE" data-to="SETTLEMENT" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Complete" points="491.7905166666666,617.7 491.79051666666646,734" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="SETTLEMENT" data-to="MEMBER_PAY" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="491.79051666666646,770.9 491.79051666666646,818.9" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<g class="edge-label" data-from="TRIPS" data-to="CREATE" data-label="+ Create Trip">
+  <rect x="183.44816666666645" y="459.5000000000002" width="79.42600000000002" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="223.16116666666647" y="474.6500000000002" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">+ Create Trip</text>
+</g>
+<g class="edge-label" data-from="CREATE" data-to="DRAFT_SAVED" data-label="Save as Draft">
+  <rect x="128.66099999999983" y="612.7000000000002" width="80.61400000000002" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="168.96799999999985" y="627.8500000000001" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Save as Draft</text>
+</g>
+<g class="edge-label" data-from="CREATE" data-to="PREVIEW" data-label="Preview">
+  <rect x="89.2636666666665" y="459.5000000000002" width="56.854000000000006" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="117.6906666666665" y="474.6500000000002" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Preview</text>
+</g>
+<g class="edge-label" data-from="PREVIEW" data-to="CREATE" data-label="Edit">
+  <rect x="48.94646666666654" y="459.5000000000002" width="35.47" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="66.68146666666654" y="474.6500000000002" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Edit</text>
+</g>
+<g class="edge-label" data-from="PREVIEW" data-to="CREATED_MODAL" data-label="Publish">
+  <rect x="1125.7606666666663" y="95.9" width="53.29" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="1152.4056666666663" y="111.05000000000001" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Publish</text>
+</g>
+<g class="edge-label" data-from="CREATED_MODAL" data-to="BOOKING" data-label="Go To Booking Page">
+  <rect x="996.3186666666663" y="249.1" width="113.28400000000002" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="1052.9606666666664" y="264.25" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Go To Booking Page</text>
+</g>
+<g class="edge-label" data-from="CREATED_MODAL" data-to="PUBLIC" data-label="Copy Public Link">
+  <rect x="1383.2983833333328" y="225.10000000000014" width="97.24600000000001" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="1431.9213833333329" y="240.25000000000014" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Copy Public Link</text>
+</g>
+<g class="edge-label" data-from="TRIPS" data-to="DETAILS" data-label="Select Existing Trip">
+  <rect x="249.3913333333331" y="378.30000000000007" width="109.12600000000003" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="303.9543333333331" y="393.45000000000005" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Select Existing Trip</text>
+</g>
+<g class="edge-label" data-from="BOOKING" data-to="TRAVELLERS" data-label="Book Trip / Add Traveller">
+  <rect x="1242.254383333333" y="378.3000000000002" width="137.04399999999998" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="1310.776383333333" y="393.45000000000016" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Book Trip / Add Traveller</text>
+</g>
+<g class="edge-label" data-from="BOOKING" data-to="TEAM_ASSIGN" data-label="Assign">
+  <rect x="858.1063833333332" y="390.3000000000002" width="50.913999999999994" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="883.5633833333331" y="405.45000000000016" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Assign</text>
+</g>
+<g class="edge-label" data-from="BOOKING" data-to="RES_ASSIGN" data-label="Allocate">
+  <rect x="1098.950383333333" y="402.3000000000002" width="55.666000000000004" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="1126.7833833333332" y="417.45000000000016" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Allocate</text>
+</g>
+<g class="edge-label" data-from="PUBLIC" data-to="TRAVELLERS" data-label="Customer Inquiry">
+  <rect x="1383.2983833333328" y="378.3000000000002" width="97.84000000000002" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="1432.218383333333" y="393.45000000000016" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Customer Inquiry</text>
+</g>
+<g class="edge-label" data-from="BOOKING" data-to="DETAILS" data-label="Trip Starts">
+  <rect x="514.6742666666665" y="378.30000000000007" width="68.14" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="548.7442666666666" y="393.45000000000005" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Trip Starts</text>
+</g>
+<g class="edge-label" data-from="DETAILS" data-to="TIMELINE" data-label="Track Execution">
+  <rect x="443.29051666666646" y="507.5000000000001" width="96.65200000000002" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="491.6165166666665" y="522.6500000000001" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Track Execution</text>
+</g>
+<g class="edge-label" data-from="DETAILS" data-to="CREATE" data-label="Edit Trip">
+  <rect x="321.72155" y="483.5000000000002" width="57.448" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="350.44554999999997" y="498.6500000000002" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Edit Trip</text>
+</g>
+<g class="edge-label" data-from="TIMELINE" data-to="SETTLEMENT" data-label="Complete">
+  <rect x="461.29051666666646" y="660.7" width="60.41800000000001" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="491.49951666666647" y="675.85" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Complete</text>
+</g>
+<g class="node" data-id="LOGIN" data-label="Agency Login / JWT Auth" data-shape="rectangle">
+  <rect x="387.24363333333315" y="128.60000000000002" width="190.14999999999998" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="482.31863333333314" y="147.05" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Agency Login / JWT Auth</text>
+</g>
+<g class="node" data-id="DASHBOARD" data-label="Executive Dashboard" data-shape="rectangle">
+  <rect x="397.24713333333307" y="213.5" width="170.14299999999997" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="482.3186333333331" y="231.95" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Executive Dashboard</text>
+</g>
+<g class="node" data-id="TRIPS" data-label="Trip Management List" data-shape="rectangle">
+  <rect x="170.11766666666654" y="320.55000000000007" width="168.66099999999997" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="254.4481666666665" y="339.00000000000006" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Trip Management List</text>
+</g>
+<g class="node" data-id="TEAM" data-label="Team Members" data-shape="rectangle">
+  <rect x="366.7786666666665" y="320.55000000000007" width="132.352" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="432.95466666666647" y="339.00000000000006" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Team Members</text>
+</g>
+<g class="node" data-id="RES" data-label="Own &amp; Partners Resources" data-shape="rectangle">
+  <rect x="527.1306666666665" y="320.55000000000007" width="201.265" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="627.7631666666664" y="339.00000000000006" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Own &amp; Partners Resources</text>
+</g>
+<g class="node" data-id="SETTINGS" data-label="Settings &amp; Custom Fields" data-shape="rectangle">
+  <rect x="756.3956666666664" y="320.55000000000007" width="183.48099999999997" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="848.1361666666664" y="339.00000000000006" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Settings &amp; Custom Fields</text>
+</g>
+<g class="node" data-id="CREATE" data-label="Create Trip: Details, Pricing, Itinerary" data-shape="rectangle">
+  <rect x="39.999999999999886" y="532.8000000000002" width="258.32199999999995" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="169.16099999999986" y="551.2500000000002" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Create Trip: Details, Pricing, Itinerary</text>
+</g>
+<g class="node" data-id="DRAFT_SAVED" data-label="Saved as Draft" data-shape="rectangle">
+  <rect x="105.20799999999986" y="686.0000000000001" width="127.906" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="169.16099999999986" y="704.4500000000002" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Saved as Draft</text>
+</g>
+<g class="node" data-id="PREVIEW" data-label="Preview &amp; Publish Modal" data-shape="rectangle">
+  <rect x="42.81906666666646" y="40" width="185.70399999999998" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="135.67106666666643" y="58.45" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Preview &amp; Publish Modal</text>
+</g>
+<g class="node" data-id="CREATED_MODAL" data-label="Trip Created Modal + Public Link" data-shape="rectangle">
+  <rect x="1036.1966666666665" y="169.2" width="233.12799999999996" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="1152.7606666666666" y="187.64999999999998" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Trip Created Modal + Public Link</text>
+</g>
+<g class="node" data-id="BOOKING" data-label="Trip Booking / Staging" data-shape="rectangle">
+  <rect x="967.8766666666664" y="320.55000000000007" width="170.88399999999996" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="1053.3186666666663" y="339.00000000000006" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Trip Booking / Staging</text>
+</g>
+<g class="node" data-id="PUBLIC" data-label="Public Trip Showcase" data-shape="rectangle">
+  <rect x="1346.8563833333328" y="320.55000000000007" width="170.88399999999996" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="1432.2983833333328" y="339.00000000000006" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Public Trip Showcase</text>
+</g>
+<g class="node" data-id="DETAILS" data-label="Trip Details" data-shape="rectangle">
+  <rect x="392.84849999999983" y="451.60000000000014" width="109.381" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="447.5389999999998" y="470.0500000000001" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Trip Details</text>
+</g>
+<g class="node" data-id="TRAVELLERS" data-label="Traveller &amp; Payment Intake" data-shape="rectangle">
+  <rect x="1272.6258833333331" y="451.6000000000002" width="198.30099999999996" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="1371.7763833333331" y="470.0500000000002" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Traveller &amp; Payment Intake</text>
+</g>
+<g class="node" data-id="TEAM_ASSIGN" data-label="Team Member Assignment" data-shape="rectangle">
+  <rect x="785.9378833333332" y="451.60000000000014" width="195.33699999999996" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="883.6063833333332" y="470.0500000000001" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Team Member Assignment</text>
+</g>
+<g class="node" data-id="RES_ASSIGN" data-label="Day/Vendor Resource Allocation" data-shape="rectangle">
+  <rect x="1009.2748833333332" y="451.60000000000014" width="235.35099999999994" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="1126.950383333333" y="470.0500000000001" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Day/Vendor Resource Allocation</text>
+</g>
+<g class="node" data-id="TIMELINE" data-label="Journey Progress &amp; Financials" data-shape="rectangle">
+  <rect x="377.82001666666656" y="580.8000000000001" width="227.94099999999995" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="491.7905166666665" y="599.2500000000001" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Journey Progress &amp; Financials</text>
+</g>
+<g class="node" data-id="SETTLEMENT" data-label="Profit &amp; Member Payout Review" data-shape="rectangle">
+  <rect x="380.7840166666665" y="734" width="222.01299999999995" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="491.79051666666646" y="752.45" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Profit &amp; Member Payout Review</text>
+</g>
+<g class="node" data-id="MEMBER_PAY" data-label="Member Details &amp; Payment Receipts" data-shape="rectangle">
+  <rect x="367.44601666666654" y="818.9" width="248.68899999999994" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="491.7905166666665" y="837.35" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Member Details &amp; Payment Receipts</text>
+</g>
+</svg>

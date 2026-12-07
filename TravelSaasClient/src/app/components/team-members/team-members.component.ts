@@ -1,15 +1,16 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, QueryList, ViewChildren, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../services/api.service';
 import { ToastService } from '../../services/toast.service';
 import { MemberItem, CustomField } from '../../models/models';
+import { ValidDateDirective } from '../../directives/valid-date.directive';
 
 @Component({
   selector: 'app-team-members',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule],
+  imports: [CommonModule, RouterModule, FormsModule, ValidDateDirective],
   template: `
     <div class="team-page">
       <!-- Header -->
@@ -226,12 +227,8 @@ import { MemberItem, CustomField } from '../../models/models';
           </div>
 
           <div class="modal-body">
-            <!-- Row 1: ID, Name, Aadhaar -->
-            <div class="form-row-3">
-              <div class="form-field">
-                <label>Member ID</label>
-                <input type="text" [(ngModel)]="newMemberCode" placeholder="#0010" />
-              </div>
+            <!-- Row 1: Name, Aadhaar -->
+            <div class="form-row">
               <div class="form-field">
                 <label>Member Name <span class="req">*</span></label>
                 <input type="text" [(ngModel)]="newFullName" placeholder="Enter name" />
@@ -246,7 +243,14 @@ import { MemberItem, CustomField } from '../../models/models';
             <div class="form-row-4">
               <div class="form-field">
                 <label>Date of Birth</label>
-                <input type="date" [(ngModel)]="newDob" (change)="calcAge()" />
+                <input
+                  type="date"
+                  [(ngModel)]="newDob"
+                  appValidDate
+                  dateLabel="Date of Birth"
+                  [dateNotInFuture]="true"
+                  (change)="calcAge()"
+                />
               </div>
               <div class="form-field">
                 <label>Gender</label>
@@ -320,7 +324,12 @@ import { MemberItem, CustomField } from '../../models/models';
               </div>
               <div class="form-field">
                 <label>Work Join Date</label>
-                <input type="date" [(ngModel)]="newJoinDate" />
+                <input
+                  type="date"
+                  [(ngModel)]="newJoinDate"
+                  appValidDate
+                  dateLabel="Work Join Date"
+                />
               </div>
               <div class="form-field">
                 <label>Salary Period</label>
@@ -359,7 +368,16 @@ import { MemberItem, CustomField } from '../../models/models';
                 <div *ngFor="let cf of customFields" class="form-field">
                   <label>{{ cf.fieldLabel }} <span class="req" *ngIf="cf.isRequired">*</span></label>
                   <input
-                    [type]="cf.fieldType === 'date' ? 'date' : cf.fieldType === 'number' ? 'number' : 'text'"
+                    *ngIf="cf.fieldType === 'date'"
+                    type="date"
+                    [(ngModel)]="dynamicFieldValues[cf.fieldKey]"
+                    appValidDate
+                    [dateLabel]="cf.fieldLabel"
+                    [dateRequired]="cf.isRequired"
+                  />
+                  <input
+                    *ngIf="cf.fieldType !== 'date'"
+                    [type]="cf.fieldType === 'number' ? 'number' : 'text'"
                     [(ngModel)]="dynamicFieldValues[cf.fieldKey]"
                     placeholder="Enter {{ cf.fieldLabel }}"
                   />
@@ -799,6 +817,8 @@ export class TeamMembersComponent implements OnInit {
     this.router.navigate(['/team', id]);
   }
 
+  @ViewChildren(ValidDateDirective) dateDirectives?: QueryList<ValidDateDirective>;
+
   openAddModal() {
     this.newMemberCode = '';
     this.newFullName = '';
@@ -848,6 +868,23 @@ export class TeamMembersComponent implements OnInit {
   }
 
   saveMember() {
+    let firstDateErr: string | null = null;
+    this.dateDirectives?.forEach(d => {
+      const err = d.evaluate(true);
+      if (err && !firstDateErr) firstDateErr = err;
+    });
+    if (firstDateErr) {
+      this.toast.error(firstDateErr);
+      setTimeout(() => {
+        const el = document.querySelector<HTMLElement>('.global-date-invalid');
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.focus();
+        }
+      });
+      return;
+    }
+
     if (!this.newFullName.trim()) {
       this.toast.error('Member Name is required.');
       return;
@@ -872,7 +909,7 @@ export class TeamMembersComponent implements OnInit {
       role: this.newRole,
       workType: this.newWorkType,
       contractPeriod: this.newContractPeriod,
-      workJoinDate: new Date(this.newJoinDate).toISOString(),
+      workJoinDate: this.newJoinDate ? new Date(this.newJoinDate).toISOString() : undefined,
       salaryPeriod: this.newSalaryPeriod,
       address: this.newAddress,
       photoUrl: this.newPhotoUrl,

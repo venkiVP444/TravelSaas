@@ -13,6 +13,7 @@ public class Tenant
     public string Name { get; set; } = string.Empty;
     public string Slug { get; set; } = string.Empty;
     public string? LogoUrl { get; set; }
+    public string? ProfileJson { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
@@ -25,6 +26,7 @@ public class User : ITenantScoped
     public string PasswordHash { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;
     public string Role { get; set; } = "Owner"; // Owner, Admin, Manager, Staff, Viewer
+    public string? PreferencesJson { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
@@ -65,6 +67,7 @@ public class Trip : ITenantScoped
     public bool IsPublished { get; set; }
     public string? PublicSlug { get; set; }
     public DateTime? PublishedAt { get; set; }
+    public DateTime? LastBookingDate { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
@@ -78,6 +81,8 @@ public class Trip : ITenantScoped
     public List<TripTeamAssignment> TeamAssignments { get; set; } = new();
     public List<TripResourceAssignment> ResourceAssignments { get; set; } = new();
     public List<Payment> Payments { get; set; } = new();
+    public List<BookingRequest> BookingRequests { get; set; } = new();
+    public List<TripExpense> Expenses { get; set; } = new();
 }
 
 public class TripItineraryDay : ITenantScoped
@@ -109,6 +114,7 @@ public class TripItinerarySchedule : ITenantScoped
     public string? AssignedPersonResource { get; set; }
     public string? Notes { get; set; }
     public string? Location { get; set; }
+    public int SortOrder { get; set; } = 0;
 }
 
 public class TripMember : ITenantScoped
@@ -118,6 +124,7 @@ public class TripMember : ITenantScoped
     public Guid TripId { get; set; }
     public Guid? MemberId { get; set; }
     public string TravellerName { get; set; } = string.Empty;
+    public DateTime? DateOfBirth { get; set; }
     public string AgeGender { get; set; } = "28 / Female";
     public int Age { get; set; } = 28;
     public string Gender { get; set; } = "Female";
@@ -126,9 +133,14 @@ public class TripMember : ITenantScoped
     public string? PickupLocation { get; set; }
     public string? DropLocation { get; set; }
     public PaymentStatus PaymentStatus { get; set; } = PaymentStatus.Paid;
+    public string PricingTier { get; set; } = "Adult"; // Adult, Child
+    public string BookingStatus { get; set; } = "Confirmed"; // Confirmed, Cancelled
+    public decimal TotalAmount { get; set; }
     public decimal PaidAmount { get; set; }
     public decimal BalanceAmount { get; set; }
     public string FoodInfo { get; set; } = "Non-Veg"; // Veg, Non-Veg
+    public string? Notes { get; set; }
+    public Guid? BookingRequestId { get; set; }
     public string CustomFieldsJson { get; set; } = "{}";
 }
 
@@ -235,7 +247,65 @@ public class TripResourceAssignment : ITenantScoped
     public Guid TripId { get; set; }
     public Guid ResourceId { get; set; }
     public Resource? Resource { get; set; }
+    public int DayNumber { get; set; } = 1;
+    public DateTime? AllocationDate { get; set; }
+    public string? TimeString { get; set; }
     public string? Notes { get; set; }
+}
+
+public class BookingRequest : ITenantScoped
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public Guid TripId { get; set; }
+    public string CustomerName { get; set; } = string.Empty;
+    public string Phone { get; set; } = string.Empty;
+    public string? Email { get; set; }
+    public int AdultCount { get; set; } = 1;
+    public int ChildCount { get; set; } = 0;
+    public string? PickupLocation { get; set; }
+    public string? PickupPlaceId { get; set; }
+    public string? PickupPlaceName { get; set; }
+    public string? PickupAddress { get; set; }
+    public double? PickupLat { get; set; }
+    public double? PickupLng { get; set; }
+    public string? DropLocation { get; set; }
+    public string? DropPlaceId { get; set; }
+    public string? DropPlaceName { get; set; }
+    public string? DropAddress { get; set; }
+    public double? DropLat { get; set; }
+    public double? DropLng { get; set; }
+    public string FoodPreference { get; set; } = "Non-Veg";
+    public string? Notes { get; set; }
+    public BookingRequestStatus Status { get; set; } = BookingRequestStatus.Pending;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? ReviewedAt { get; set; }
+    public List<BookingRequestPassenger> Passengers { get; set; } = new();
+}
+
+public class BookingRequestPassenger : ITenantScoped
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public Guid BookingRequestId { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public DateTime DateOfBirth { get; set; }
+    public string FoodPreference { get; set; } = "Non-Veg"; // Veg, Non-Veg
+    public string PricingTier { get; set; } = "Adult"; // Adult, Child
+}
+
+public class TripExpense : ITenantScoped
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public Guid TripId { get; set; }
+    public string Category { get; set; } = "Vehicle"; // Vehicle, Hotel, Food, Driver, Guide, Partner, Other
+    public string Title { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public DateTime ExpenseDate { get; set; } = DateTime.UtcNow;
+    public string? VendorOrPayee { get; set; }
+    public string? Notes { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
 public class Payment : ITenantScoped
@@ -245,6 +315,9 @@ public class Payment : ITenantScoped
     public Guid? TripId { get; set; }
     public string? TripCode { get; set; }
     public string? TripName { get; set; }
+    public string PaymentType { get; set; } = "TeamPayout"; // TravellerPayment, TeamPayout
+    public Guid? TravellerId { get; set; }
+    public string? TravellerName { get; set; }
     public Guid? MemberId { get; set; }
     public string? MemberName { get; set; }
     public decimal Amount { get; set; }

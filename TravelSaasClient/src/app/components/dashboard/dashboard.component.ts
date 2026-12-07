@@ -79,6 +79,33 @@ import { DashboardStats } from '../../models/models';
 
       <!-- Secondary Metrics Row -->
       <div class="secondary-grid">
+        <div class="stat-box" routerLink="/trips">
+          <div class="stat-number">{{ stats()?.activeTrips ?? 0 }}</div>
+          <div class="stat-desc">
+            <strong>Active / In-Progress Trips</strong>
+            <span>Currently executing on the road</span>
+          </div>
+          <span class="stat-arrow">→</span>
+        </div>
+
+        <div class="stat-box" routerLink="/trips">
+          <div class="stat-number" [class.text-primary]="(stats()?.pendingBookingRequests ?? 0) > 0">{{ stats()?.pendingBookingRequests ?? 0 }}</div>
+          <div class="stat-desc">
+            <strong>Pending Booking Requests</strong>
+            <span>Public bookings awaiting agency confirmation</span>
+          </div>
+          <span class="stat-arrow">→</span>
+        </div>
+
+        <div class="stat-box" routerLink="/payments">
+          <div class="stat-number" style="font-size: 1.5rem;">₹{{ (stats()?.outstandingTravellerBalances ?? 0) | number:'1.0-0' }}</div>
+          <div class="stat-desc">
+            <strong>Outstanding Traveller Balances</strong>
+            <span>Receivables due from confirmed travellers</span>
+          </div>
+          <span class="stat-arrow">→</span>
+        </div>
+
         <div class="stat-box" routerLink="/resources">
           <div class="stat-number">{{ stats()?.activeResources ?? 0 }}</div>
           <div class="stat-desc">
@@ -153,6 +180,14 @@ import { DashboardStats } from '../../models/models';
               <div>
                 <div class="shortcut-title">Team Rosters & Payroll</div>
                 <div class="shortcut-subtitle">Manage Guiders, Drivers, and track trip payouts</div>
+              </div>
+            </a>
+
+            <a routerLink="/payments" class="shortcut-item">
+              <div class="shortcut-icon">💳</div>
+              <div>
+                <div class="shortcut-title">Payments & Financial Ledger</div>
+                <div class="shortcut-subtitle">Track traveller payments, balances & team payouts</div>
               </div>
             </a>
 
@@ -290,7 +325,7 @@ import { DashboardStats } from '../../models/models';
 
     .secondary-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
       gap: 20px;
       margin-bottom: 28px;
     }

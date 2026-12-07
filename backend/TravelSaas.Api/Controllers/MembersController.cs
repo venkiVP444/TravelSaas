@@ -142,6 +142,14 @@ public class MembersController : ControllerBase
             return BadRequest(new { message = "Full Name is required." });
         }
 
+        if (request.DateOfBirth.HasValue)
+        {
+            if (request.DateOfBirth.Value.Year < 1900 || request.DateOfBirth.Value.ToUniversalTime().Date > DateTime.UtcNow.Date)
+            {
+                return BadRequest(new { message = "Date of Birth must be a valid past date." });
+            }
+        }
+
         var tenantId = _tenantService.GetCurrentTenantId();
 
         var code = request.MemberCode;
@@ -208,6 +216,14 @@ public class MembersController : ControllerBase
         if (member == null)
         {
             return NotFound(new { message = "Member not found." });
+        }
+
+        if (request.DateOfBirth.HasValue)
+        {
+            if (request.DateOfBirth.Value.Year < 1900 || request.DateOfBirth.Value.ToUniversalTime().Date > DateTime.UtcNow.Date)
+            {
+                return BadRequest(new { message = "Date of Birth must be a valid past date." });
+            }
         }
 
         Enum.TryParse<MemberStatus>(request.Status, true, out var status);

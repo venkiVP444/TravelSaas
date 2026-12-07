@@ -85,6 +85,49 @@ export interface TripDetail {
   resources: TripResource[];
   assignedTeamMemberIds?: string[];
   assignedResourceIds?: string[];
+  lastBookingDate?: string;
+  bookingRequests?: BookingRequestItem[];
+  expenses?: TripExpenseItem[];
+  actualCollected?: number;
+  actualExpenses?: number;
+  actualProfit?: number;
+}
+
+export interface BookingRequestItem {
+  id: string;
+  tripId: string;
+  customerName: string;
+  phone: string;
+  email?: string;
+  adultCount: number;
+  childCount: number;
+  totalRequestedSeats: number;
+  pickupLocation?: string;
+  foodPreference: string;
+  notes?: string;
+  status: string;
+  createdAt: string;
+  reviewedAt?: string;
+}
+
+export interface TripExpenseItem {
+  id: string;
+  tripId: string;
+  category: string;
+  title: string;
+  amount: number;
+  expenseDate: string;
+  vendorOrPayee?: string;
+  notes?: string;
+}
+
+export interface ResourceConflict {
+  hasConflict: boolean;
+  conflictingTripCode?: string;
+  conflictingTripName?: string;
+  startDate?: string;
+  endDate?: string;
+  message?: string;
 }
 
 export interface TripItineraryDay {
@@ -110,6 +153,7 @@ export interface TripSchedule {
   assignedPersonResource?: string;
   notes?: string;
   location?: string;
+  sortOrder?: number;
 }
 
 export interface TripTraveller {
@@ -127,6 +171,10 @@ export interface TripTraveller {
   balanceAmount: number;
   foodInfo: string;
   customFieldsJson?: string;
+  pricingTier?: string;
+  bookingStatus?: string;
+  totalAmount?: number;
+  notes?: string;
 }
 
 export interface AddTravellerPayload {
@@ -194,6 +242,11 @@ export interface TripResource {
   resourceType: string;
   ownership: string;
   notes?: string;
+  dayNumber?: number;
+  allocationDate?: string;
+  timeString?: string;
+  partnerName?: string;
+  contactNo?: string;
 }
 
 export interface ResourceType {
@@ -283,6 +336,9 @@ export interface PaymentItem {
   daysCount?: string;
   receiptNumber?: string;
   notes?: string;
+  paymentType?: string;
+  travellerId?: string;
+  travellerName?: string;
 }
 
 export interface DashboardStats {
@@ -293,6 +349,9 @@ export interface DashboardStats {
   activeResources: number;
   totalTeamMembers: number;
   recentActivities: RecentActivity[];
+  activeTrips?: number;
+  pendingBookingRequests?: number;
+  outstandingTravellerBalances?: number;
 }
 
 export interface RecentActivity {
@@ -340,6 +399,10 @@ export interface PublicTrip {
   companyName: string;
   companyLogo?: string;
   itinerary: PublicItineraryItem[];
+  lastBookingDate?: string;
+  status?: string;
+  isBookingOpen?: boolean;
+  bookingCutoffReason?: string;
 }
 
 export interface PublicItineraryItem {
@@ -348,4 +411,13 @@ export interface PublicItineraryItem {
   timeString: string;
   activity: string;
   location?: string;
+  activityType?: string;
+}
+
+export interface PlaceSuggestion {
+  placeId: string;
+  placeName: string;
+  formattedAddress: string;
+  latitude?: number | null;
+  longitude?: number | null;
 }

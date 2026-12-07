@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 983.288 831.1999999999999" width="983.288" height="831.1999999999999" style="--bg:#18181B;--fg:#F4F4F5;--line:#71717A;--muted:#A1A1AA;--surface:#27272A;--border:#3F3F46;background:var(--bg)">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap');
+  text { font-family: 'Inter', system-ui, sans-serif; }
+  svg {
+    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */
+    --_text:          var(--fg);
+    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));
+    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));
+    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));
+    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));
+    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));
+    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));
+    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));
+    --_group-fill:    var(--bg);
+    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));
+    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));
+    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));
+  }
+</style>
+<defs>
+  <marker id="arrowhead" markerWidth="8" markerHeight="5" refX="7" refY="2.5" orient="auto">
+    <polygon points="0 0, 8 2.5, 0 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+  <marker id="arrowhead-start" markerWidth="8" markerHeight="5" refX="1" refY="2.5" orient="auto-start-reverse">
+    <polygon points="8 0, 0 2.5, 8 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+</defs>
+<polyline class="edge" data-from="PUBLIC" data-to="INQUIRY" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Book / Inquire Now (currently alert)" points="346.2600000000001,85.2 346.2600000000001,201.5" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="INQUIRY" data-to="ADD_TRAV" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Operator Opens Trip" points="346.2600000000001,238.39999999999998 346.2600000000001,363" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="ADD_TRAV" data-to="DB_TRAV" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="POST /api/trips/:id/travellers" points="346.2600000000001,399.9 346.2600000000001,516.2" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="DB_TRAV" data-to="CALC_BAL" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="BalanceAmount = AdultPrice - PaidAmount" points="318.76733333333345,553.1 318.76733333333345,589.1 208.47125000000008,589.1 208.47125000000008,669.4" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="DB_TRAV" data-to="CALC_SEATS" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Trip.BookedSeats += 1" points="373.75266666666676,553.1 373.75266666666676,589.1 484.04875000000004,589.1 484.04875000000004,669.4" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="CALC_SEATS" data-to="TRIP_FIN" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="484.04875000000004,706.3 484.04875000000004,754.3" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="TEAM_MEM" data-to="PAY_REC" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="POST /api/payments" points="703.3475000000001,85.2 703.3475000000001,201.5" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="PAY_REC" data-to="MEM_FIN" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="703.3475000000001,238.40000000000003 703.3475000000001,278.1" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<g class="edge-label" data-from="PUBLIC" data-to="INQUIRY" data-label="Book / Inquire Now (currently alert)">
+  <rect x="256.2600000000001" y="136.5" width="179.218" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="345.8690000000001" y="151.65" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Book / Inquire Now (currently alert)</text>
+</g>
+<g class="edge-label" data-from="INQUIRY" data-to="ADD_TRAV" data-label="Operator Opens Trip">
+  <rect x="288.2600000000001" y="289.7" width="115.066" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="345.7930000000001" y="304.84999999999997" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Operator Opens Trip</text>
+</g>
+<g class="edge-label" data-from="ADD_TRAV" data-to="DB_TRAV" data-label="POST /api/trips/:id/travellers">
+  <rect x="269.7600000000001" y="442.90000000000003" width="152.488" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="346.00400000000013" y="458.05" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">POST /api/trips/:id/travellers</text>
+</g>
+<g class="edge-label" data-from="DB_TRAV" data-to="CALC_BAL" data-label="BalanceAmount = AdultPrice - PaidAmount">
+  <rect x="101.4712500000001" y="596.1" width="213.076" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="208.0092500000001" y="611.25" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">BalanceAmount = AdultPrice - PaidAmount</text>
+</g>
+<g class="edge-label" data-from="DB_TRAV" data-to="CALC_SEATS" data-label="Trip.BookedSeats += 1">
+  <rect x="422.54875000000004" y="596.1" width="122.19399999999999" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="483.64575" y="611.25" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Trip.BookedSeats += 1</text>
+</g>
+<g class="edge-label" data-from="TEAM_MEM" data-to="PAY_REC" data-label="POST /api/payments">
+  <rect x="646.3475000000001" y="119.9" width="113.28400000000002" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="702.9895000000001" y="135.05" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">POST /api/payments</text>
+</g>
+<g class="node" data-id="PUBLIC" data-label="Public Trip Page /public/trips/:slug" data-shape="rectangle">
+  <rect x="224.50900000000013" y="48.3" width="243.50199999999992" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="346.2600000000001" y="66.75" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Public Trip Page /public/trips/:slug</text>
+</g>
+<g class="node" data-id="INQUIRY" data-label="Offline / Agency Contact" data-shape="rectangle">
+  <rect x="257.1130000000001" y="201.5" width="178.29399999999998" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="346.2600000000001" y="219.95" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Offline / Agency Contact</text>
+</g>
+<g class="node" data-id="ADD_TRAV" data-label="Add Traveller Modal: Name, Age, Gender, Contact, Pickup/Drop, Food, PaidAmount, PaymentStatus" data-shape="rectangle">
+  <rect x="40" y="363" width="612.5200000000002" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="346.2600000000001" y="381.45" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Add Traveller Modal: Name, Age, Gender, Contact, Pickup/Drop, Food, PaidAmount, PaymentStatus</text>
+</g>
+<g class="node" data-id="DB_TRAV" data-label="TripMember Created" data-shape="rectangle">
+  <rect x="263.7820000000001" y="516.2" width="164.95600000000002" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="346.2600000000001" y="534.6500000000001" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">TripMember Created</text>
+</g>
+<g class="node" data-id="CALC_BAL" data-label="Traveller Balance Updated" data-shape="rectangle">
+  <rect x="108.20925000000011" y="669.4" width="200.52399999999997" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="208.4712500000001" y="687.85" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Traveller Balance Updated</text>
+</g>
+<g class="node" data-id="CALC_SEATS" data-label="AvailableSeats = TotalSeats - BookedSeats" data-shape="rectangle">
+  <rect x="336.7332500000001" y="669.4" width="294.631" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="484.0487500000001" y="687.85" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">AvailableSeats = TotalSeats - BookedSeats</text>
+</g>
+<g class="node" data-id="TRIP_FIN" data-label="Trip Income = BookedSeats * AdultPrice; Expenses = BookedSeats * AdultSpends; Profit = Income - Expenses" data-shape="rectangle">
+  <rect x="143.70275" y="754.3" width="680.6920000000001" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="484.04875000000004" y="772.75" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Trip Income = BookedSeats * AdultPrice; Expenses = BookedSeats * AdultSpends; Profit = Income - Expenses</text>
+</g>
+<g class="node" data-id="TEAM_MEM" data-label="Team Member" data-shape="rectangle">
+  <rect x="640.8765000000001" y="48.3" width="124.94200000000001" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="703.3475000000001" y="66.75" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Team Member</text>
+</g>
+<g class="node" data-id="PAY_REC" data-label="Payment Ledger: TripId, MemberId, Amount, Balance, Mode, ReceiptNumber" data-shape="rectangle">
+  <rect x="463.40700000000015" y="201.5" width="479.88099999999986" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="703.3475000000001" y="219.95" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Payment Ledger: TripId, MemberId, Amount, Balance, Mode, ReceiptNumber</text>
+</g>
+<g class="node" data-id="MEM_FIN" data-label="Member Details: Earnings, Balance, Download Receipt" data-shape="rectangle">
+  <rect x="525.2805000000001" y="278.1" width="356.1339999999999" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="703.3475000000001" y="296.55" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Member Details: Earnings, Balance, Download Receipt</text>
+</g>
+</svg>

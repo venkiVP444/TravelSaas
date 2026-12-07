@@ -61,6 +61,128 @@ namespace TravelSaas.Api.Migrations
                     b.ToTable("ActivityLogs");
                 });
 
+            modelBuilder.Entity("TravelSaas.Api.Domain.Entities.BookingRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AdultCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ChildCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CustomerName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("DropAddress")
+                        .HasColumnType("text");
+
+                    b.Property<double?>("DropLat")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("DropLng")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("DropLocation")
+                        .HasColumnType("text");
+
+                    b.Property<string>("DropPlaceId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("DropPlaceName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Email")
+                        .HasColumnType("text");
+
+                    b.Property<string>("FoodPreference")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PickupAddress")
+                        .HasColumnType("text");
+
+                    b.Property<double?>("PickupLat")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("PickupLng")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("PickupLocation")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PickupPlaceId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PickupPlaceName")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TripId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TripId");
+
+                    b.ToTable("BookingRequests");
+                });
+
+            modelBuilder.Entity("TravelSaas.Api.Domain.Entities.BookingRequestPassenger", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BookingRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("DateOfBirth")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FoodPreference")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PricingTier")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingRequestId");
+
+                    b.ToTable("BookingRequestPassengers");
+                });
+
             modelBuilder.Entity("TravelSaas.Api.Domain.Entities.ConfigItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -286,6 +408,10 @@ namespace TravelSaas.Api.Migrations
                     b.Property<int>("PaymentMode")
                         .HasColumnType("integer");
 
+                    b.Property<string>("PaymentType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("ReceiptNumber")
                         .HasColumnType("text");
 
@@ -294,6 +420,12 @@ namespace TravelSaas.Api.Migrations
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
+
+                    b.Property<Guid?>("TravellerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TravellerName")
+                        .HasColumnType("text");
 
                     b.Property<string>("TripCode")
                         .HasColumnType("text");
@@ -480,6 +612,9 @@ namespace TravelSaas.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("ProfileJson")
+                        .HasColumnType("text");
+
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasColumnType("text");
@@ -557,6 +692,9 @@ namespace TravelSaas.Api.Migrations
                     b.Property<bool>("IsPublished")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTime?>("LastBookingDate")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text");
@@ -608,6 +746,49 @@ namespace TravelSaas.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("Trips");
+                });
+
+            modelBuilder.Entity("TravelSaas.Api.Domain.Entities.TripExpense", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpenseDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("TripId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("VendorOrPayee")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TripId");
+
+                    b.ToTable("TripExpenses");
                 });
 
             modelBuilder.Entity("TravelSaas.Api.Domain.Entities.TripItineraryDay", b =>
@@ -680,6 +861,9 @@ namespace TravelSaas.Api.Migrations
                     b.Property<string>("Origin")
                         .HasColumnType("text");
 
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -719,6 +903,13 @@ namespace TravelSaas.Api.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<Guid?>("BookingRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BookingStatus")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Contact")
                         .IsRequired()
                         .HasColumnType("text");
@@ -726,6 +917,9 @@ namespace TravelSaas.Api.Migrations
                     b.Property<string>("CustomFieldsJson")
                         .IsRequired()
                         .HasColumnType("jsonb");
+
+                    b.Property<DateTime?>("DateOfBirth")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("DropLocation")
                         .HasColumnType("text");
@@ -741,6 +935,9 @@ namespace TravelSaas.Api.Migrations
                     b.Property<Guid?>("MemberId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
                     b.Property<decimal>("PaidAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
@@ -751,8 +948,16 @@ namespace TravelSaas.Api.Migrations
                     b.Property<string>("PickupLocation")
                         .HasColumnType("text");
 
+                    b.Property<string>("PricingTier")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
 
                     b.Property<string>("TravellerName")
                         .IsRequired()
@@ -778,6 +983,12 @@ namespace TravelSaas.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("AllocationDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DayNumber")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Notes")
                         .HasColumnType("text");
 
@@ -786,6 +997,9 @@ namespace TravelSaas.Api.Migrations
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("TimeString")
+                        .HasColumnType("text");
 
                     b.Property<Guid>("TripId")
                         .HasColumnType("uuid");
@@ -854,6 +1068,9 @@ namespace TravelSaas.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("PreferencesJson")
+                        .HasColumnType("text");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasColumnType("text");
@@ -867,6 +1084,24 @@ namespace TravelSaas.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("TravelSaas.Api.Domain.Entities.BookingRequest", b =>
+                {
+                    b.HasOne("TravelSaas.Api.Domain.Entities.Trip", null)
+                        .WithMany("BookingRequests")
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TravelSaas.Api.Domain.Entities.BookingRequestPassenger", b =>
+                {
+                    b.HasOne("TravelSaas.Api.Domain.Entities.BookingRequest", null)
+                        .WithMany("Passengers")
+                        .HasForeignKey("BookingRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("TravelSaas.Api.Domain.Entities.Payment", b =>
@@ -896,6 +1131,15 @@ namespace TravelSaas.Api.Migrations
                     b.HasOne("TravelSaas.Api.Domain.Entities.ResourceType", null)
                         .WithMany("FieldDefinitions")
                         .HasForeignKey("ResourceTypeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TravelSaas.Api.Domain.Entities.TripExpense", b =>
+                {
+                    b.HasOne("TravelSaas.Api.Domain.Entities.Trip", null)
+                        .WithMany("Expenses")
+                        .HasForeignKey("TripId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -966,6 +1210,11 @@ namespace TravelSaas.Api.Migrations
                     b.Navigation("Member");
                 });
 
+            modelBuilder.Entity("TravelSaas.Api.Domain.Entities.BookingRequest", b =>
+                {
+                    b.Navigation("Passengers");
+                });
+
             modelBuilder.Entity("TravelSaas.Api.Domain.Entities.Member", b =>
                 {
                     b.Navigation("Payments");
@@ -980,7 +1229,11 @@ namespace TravelSaas.Api.Migrations
 
             modelBuilder.Entity("TravelSaas.Api.Domain.Entities.Trip", b =>
                 {
+                    b.Navigation("BookingRequests");
+
                     b.Navigation("Days");
+
+                    b.Navigation("Expenses");
 
                     b.Navigation("Payments");
 

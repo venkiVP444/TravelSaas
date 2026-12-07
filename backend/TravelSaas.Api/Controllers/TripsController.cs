@@ -30,8 +30,19 @@ public class TripsController : ControllerBase
         [FromQuery] string? status,
         [FromQuery] string? tripId,
         [FromQuery] string? tripName,
+        [FromQuery] string? route,
         [FromQuery] string? category,
         [FromQuery] string? search,
+        [FromQuery] string? startDateOp = null,
+        [FromQuery] DateTime? startDate = null,
+        [FromQuery] string? lastBookingDateOp = null,
+        [FromQuery] DateTime? lastBookingDate = null,
+        [FromQuery] string? seatsOp = null,
+        [FromQuery] int? seats = null,
+        [FromQuery] string? amountOp = null,
+        [FromQuery] decimal? amount = null,
+        [FromQuery] string? sortBy = null,
+        [FromQuery] bool sortDesc = false,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 10)
     {
@@ -65,6 +76,63 @@ public class TripsController : ControllerBase
             query = query.Where(t => t.Category.ToLower() == category.ToLower());
         }
 
+        // Route filter (Origin or Destination contains)
+        if (!string.IsNullOrWhiteSpace(route))
+        {
+            var r = route.Trim().ToLower();
+            query = query.Where(t => t.Origin.ToLower().Contains(r) || t.Destination.ToLower().Contains(r));
+        }
+
+        // Trip Period (StartDateTime) filter
+        if (startDate.HasValue)
+        {
+            var dStart = DateTime.SpecifyKind(startDate.Value.Date, DateTimeKind.Utc);
+            var dEnd = dStart.AddDays(1);
+            query = (startDateOp?.ToLower()) switch
+            {
+                "before" => query.Where(t => t.StartDateTime < dStart),
+                "after" => query.Where(t => t.StartDateTime >= dEnd),
+                _ => query.Where(t => t.StartDateTime >= dStart && t.StartDateTime < dEnd)
+            };
+        }
+
+        // Last Booking Date filter
+        if (lastBookingDate.HasValue)
+        {
+            var lbStart = DateTime.SpecifyKind(lastBookingDate.Value.Date, DateTimeKind.Utc);
+            var lbEnd = lbStart.AddDays(1);
+            query = (lastBookingDateOp?.ToLower()) switch
+            {
+                "before" => query.Where(t => (t.LastBookingDate ?? t.StartDateTime.AddDays(-1)) < lbStart),
+                "after" => query.Where(t => (t.LastBookingDate ?? t.StartDateTime.AddDays(-1)) >= lbEnd),
+                _ => query.Where(t => (t.LastBookingDate ?? t.StartDateTime.AddDays(-1)) >= lbStart && (t.LastBookingDate ?? t.StartDateTime.AddDays(-1)) < lbEnd)
+            };
+        }
+
+        // Seats filter
+        if (seats.HasValue)
+        {
+            var sVal = seats.Value;
+            query = (seatsOp?.ToLower()) switch
+            {
+                "lt" => query.Where(t => t.TotalSeats < sVal),
+                "eq" => query.Where(t => t.TotalSeats == sVal),
+                _ => query.Where(t => t.TotalSeats > sVal)
+            };
+        }
+
+        // Amount (AdultPrice) filter
+        if (amount.HasValue)
+        {
+            var aVal = amount.Value;
+            query = (amountOp?.ToLower()) switch
+            {
+                "lt" => query.Where(t => t.AdultPrice < aVal),
+                "eq" => query.Where(t => t.AdultPrice == aVal),
+                _ => query.Where(t => t.AdultPrice > aVal)
+            };
+        }
+
         // Universal Search
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -80,8 +148,31 @@ public class TripsController : ControllerBase
 
         var totalCount = await query.CountAsync();
 
-        var items = await query
-            .OrderByDescending(t => t.CreatedAt)
+        IOrderedQueryable<Trip> orderedQuery = (sortBy?.ToLower()) switch
+        {
+            "tripcode" => sortDesc ? query.OrderByDescending(t => t.TripCode) : query.OrderBy(t => t.TripCode),
+            "name" => sortDesc ? query.OrderByDescending(t => t.Name) : query.OrderBy(t => t.Name),
+            "category" => sortDesc ? query.OrderByDescending(t => t.Category) : query.OrderBy(t => t.Category),
+            "startdate" => sortDesc ? query.OrderByDescending(t => t.StartDateTime) : query.OrderBy(t => t.StartDateTime),
+            "enddate" => sortDesc ? query.OrderByDescending(t => t.EndDateTime) : query.OrderBy(t => t.EndDateTime),
+            "lastbookingdate" => sortDesc
+                ? query.OrderByDescending(t => t.LastBookingDate ?? t.StartDateTime.AddDays(-1))
+                : query.OrderBy(t => t.LastBookingDate ?? t.StartDateTime.AddDays(-1)),
+            "status" => sortDesc ? query.OrderByDescending(t => t.Status) : query.OrderBy(t => t.Status),
+            "totalseats" => sortDesc ? query.OrderByDescending(t => t.TotalSeats) : query.OrderBy(t => t.TotalSeats),
+            "adultprice" => sortDesc ? query.OrderByDescending(t => t.AdultPrice) : query.OrderBy(t => t.AdultPrice),
+            "createdat" => sortDesc ? query.OrderByDescending(t => t.CreatedAt) : query.OrderBy(t => t.CreatedAt),
+            _ => query
+                .OrderBy(t =>
+                    t.Status == TripStatus.Upcoming ? 0 :
+                    t.Status == TripStatus.Active ? 1 :
+                    t.Status == TripStatus.Draft ? 2 :
+                    t.Status == TripStatus.Completed ? 3 :
+                    t.Status == TripStatus.Canceled ? 4 : 5)
+                .ThenBy(t => t.StartDateTime)
+        };
+
+        var items = await orderedQuery
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(t => new TripListDto(
@@ -92,7 +183,7 @@ public class TripsController : ControllerBase
                 $"{t.Origin} - {t.Destination}",
                 $"{t.StartDateTime:dd MMM yyyy} - {t.EndDateTime:dd MMM yyyy}",
                 t.Duration,
-                t.StartDateTime.AddDays(-1).ToString("dd MMM yyyy"),
+                (t.LastBookingDate ?? t.StartDateTime.AddDays(-1)).ToString("dd MMM yyyy"),
                 t.Status.ToString(),
                 t.TotalSeats,
                 Math.Max(0, t.TotalSeats - t.BookedSeats),
@@ -122,6 +213,9 @@ public class TripsController : ControllerBase
             .Include(t => t.ResourceAssignments)
                 .ThenInclude(ra => ra.Resource)
                     .ThenInclude(r => r!.ResourceType)
+            .Include(t => t.BookingRequests)
+                .ThenInclude(b => b.Passengers)
+            .Include(t => t.Expenses)
             .FirstOrDefaultAsync(t => t.Id == id && t.TenantId == tenantId);
 
         if (trip == null)
@@ -130,8 +224,11 @@ public class TripsController : ControllerBase
         }
 
         var availableSeats = Math.Max(0, trip.TotalSeats - trip.BookedSeats);
-        var totalIncome = trip.BookedSeats * trip.AdultPrice;
-        var totalExpenses = trip.BookedSeats * trip.AdultSpends;
+        var actualCollected = trip.Travellers.Where(tr => tr.BookingStatus != "Cancelled").Sum(tr => tr.PaidAmount);
+        var actualExpenses = trip.Expenses.Sum(e => e.Amount);
+        var actualProfit = actualCollected - actualExpenses;
+        var totalIncome = actualCollected > 0 ? actualCollected : (trip.BookedSeats * trip.AdultPrice);
+        var totalExpenses = actualExpenses > 0 ? actualExpenses : (trip.BookedSeats * trip.AdultSpends);
         var totalProfit = totalIncome - totalExpenses;
 
         // Build Itinerary Days with schedules
@@ -145,7 +242,7 @@ public class TripsController : ControllerBase
                     d.DayNumber,
                     d.Title,
                     d.DayDate,
-                    d.Schedules.OrderBy(s => s.TimeString).Select(s => new TripScheduleDto(
+                    d.Schedules.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).Select(s => new TripScheduleDto(
                         s.Id,
                         s.DayId,
                         s.DayNumber,
@@ -159,7 +256,8 @@ public class TripsController : ControllerBase
                         s.Status.ToString(),
                         s.AssignedPersonResource,
                         s.Notes,
-                        s.Location
+                        s.Location,
+                        s.SortOrder
                     )).ToList()
                 ))
                 .ToList();
@@ -179,7 +277,7 @@ public class TripsController : ControllerBase
                     g.Key,
                     $"Day {g.Key}",
                     first.DayDate,
-                    g.OrderBy(s => s.TimeString).Select(s => new TripScheduleDto(
+                    g.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).Select(s => new TripScheduleDto(
                         s.Id,
                         s.DayId,
                         s.DayNumber,
@@ -193,7 +291,8 @@ public class TripsController : ControllerBase
                         s.Status.ToString(),
                         s.AssignedPersonResource,
                         s.Notes,
-                        s.Location
+                        s.Location,
+                        s.SortOrder
                     )).ToList()
                 ));
             }
@@ -201,7 +300,8 @@ public class TripsController : ControllerBase
 
         var allSchedules = trip.Schedules
             .OrderBy(s => s.DayNumber)
-            .ThenBy(s => s.TimeString)
+            .ThenBy(s => s.SortOrder)
+            .ThenBy(s => s.Id)
             .Select(s => new TripScheduleDto(
                 s.Id,
                 s.DayId,
@@ -216,7 +316,8 @@ public class TripsController : ControllerBase
                 s.Status.ToString(),
                 s.AssignedPersonResource,
                 s.Notes,
-                s.Location
+                s.Location,
+                s.SortOrder
             ))
             .ToList();
 
@@ -235,7 +336,11 @@ public class TripsController : ControllerBase
                 tr.PaidAmount,
                 tr.BalanceAmount,
                 tr.FoodInfo,
-                tr.CustomFieldsJson ?? "{}"
+                tr.CustomFieldsJson ?? "{}",
+                tr.PricingTier,
+                tr.BookingStatus,
+                tr.TotalAmount > 0 ? tr.TotalAmount : (tr.PricingTier == "Child" ? trip.ChildPrice : trip.AdultPrice),
+                tr.Notes
             ))
             .ToList();
 
@@ -257,6 +362,7 @@ public class TripsController : ControllerBase
 
         var resourceDtos = trip.ResourceAssignments
             .Where(ra => ra.Resource != null)
+            .OrderBy(ra => ra.DayNumber)
             .Select(ra => new TripResourceDto(
                 ra.Id,
                 ra.ResourceId,
@@ -264,7 +370,70 @@ public class TripsController : ControllerBase
                 ra.Resource.Name,
                 ra.Resource.ResourceType?.DisplayName ?? "Resource",
                 ra.Resource.Ownership.ToString(),
-                ra.Notes
+                ra.Notes,
+                ra.DayNumber,
+                ra.AllocationDate,
+                ra.TimeString,
+                ra.Resource.PartnerName,
+                ra.Resource.ContactNo
+            ))
+            .ToList();
+
+        var bookingRequestDtos = trip.BookingRequests
+            .OrderByDescending(b => b.CreatedAt)
+            .Select(b =>
+            {
+                var paxDtos = b.Passengers.Select(p =>
+                {
+                    var age = Math.Max(0, DateTime.UtcNow.Year - p.DateOfBirth.Year - (DateTime.UtcNow.DayOfYear < p.DateOfBirth.DayOfYear ? 1 : 0));
+                    return new BookingPassengerDto(p.Id, p.FullName, p.DateOfBirth, p.FoodPreference, p.PricingTier, age);
+                }).ToList();
+                var vegCount = paxDtos.Any() ? paxDtos.Count(p => p.FoodPreference == "Veg") : (b.FoodPreference == "Veg" ? (b.AdultCount + b.ChildCount) : 0);
+                var nonVegCount = paxDtos.Any() ? paxDtos.Count(p => p.FoodPreference != "Veg") : (b.FoodPreference != "Veg" ? (b.AdultCount + b.ChildCount) : 0);
+                return new BookingRequestDto(
+                    b.Id,
+                    b.TripId,
+                    b.CustomerName,
+                    b.Phone,
+                    b.Email,
+                    b.AdultCount,
+                    b.ChildCount,
+                    b.AdultCount + b.ChildCount,
+                    b.PickupLocation,
+                    b.FoodPreference,
+                    b.Notes,
+                    b.Status.ToString(),
+                    b.CreatedAt,
+                    b.ReviewedAt,
+                    vegCount,
+                    nonVegCount,
+                    b.PickupPlaceId,
+                    b.PickupPlaceName,
+                    b.PickupAddress,
+                    b.PickupLat,
+                    b.PickupLng,
+                    b.DropLocation,
+                    b.DropPlaceId,
+                    b.DropPlaceName,
+                    b.DropAddress,
+                    b.DropLat,
+                    b.DropLng,
+                    paxDtos
+                );
+            })
+            .ToList();
+
+        var expenseDtos = trip.Expenses
+            .OrderByDescending(e => e.ExpenseDate)
+            .Select(e => new TripExpenseDto(
+                e.Id,
+                e.TripId,
+                e.Category,
+                e.Title,
+                e.Amount,
+                e.ExpenseDate,
+                e.VendorOrPayee,
+                e.Notes
             ))
             .ToList();
 
@@ -310,7 +479,13 @@ public class TripsController : ControllerBase
             teamDtos,
             resourceDtos,
             assignedMemberIds,
-            assignedResourceIds
+            assignedResourceIds,
+            trip.LastBookingDate,
+            bookingRequestDtos,
+            expenseDtos,
+            actualCollected,
+            actualExpenses,
+            actualProfit
         );
 
         return Ok(detail);
@@ -331,12 +506,40 @@ public class TripsController : ControllerBase
 
         var tenantId = _tenantService.GetCurrentTenantId();
 
-        // Generate Trip Code if omitted
-        var tripCode = request.TripCode;
+        // Generate Trip Code if omitted, or check for duplicate if provided
+        var tripCode = request.TripCode?.Trim();
         if (string.IsNullOrWhiteSpace(tripCode))
         {
-            var count = await _context.Trips.CountAsync() + 1;
-            tripCode = $"#{count:D4}";
+            var count = await _context.Trips.CountAsync(t => t.TenantId == tenantId) + 1;
+            do
+            {
+                tripCode = $"#{count:D4}";
+                count++;
+            } while (await _context.Trips.AnyAsync(t => t.TenantId == tenantId && t.TripCode == tripCode));
+        }
+        else if (await _context.Trips.AnyAsync(t => t.TenantId == tenantId && t.TripCode == tripCode))
+        {
+            return Conflict(new { message = $"A trip with code '{tripCode}' already exists." });
+        }
+
+        if (request.EndDateTime <= request.StartDateTime)
+        {
+            return BadRequest(new { message = "End Date & Time must be after Start Date & Time." });
+        }
+
+        if (request.LastBookingDate.HasValue && request.LastBookingDate.Value.ToLocalTime().Date >= request.StartDateTime.ToLocalTime().Date)
+        {
+            return BadRequest(new { message = "Last Booking Date must be strictly before the Trip Start Date." });
+        }
+
+        if (request.Days != null)
+        {
+            var minDay = request.StartDateTime.Date.AddDays(-1);
+            var maxDay = request.EndDateTime.Date.AddDays(1);
+            if (request.Days.Any(d => d.DayDate.HasValue && (d.DayDate.Value.Date < minDay || d.DayDate.Value.Date > maxDay)))
+            {
+                return BadRequest(new { message = "Itinerary day dates must fall within the trip Start Date and End Date." });
+            }
         }
 
         // Determine Trip Status: Preserves explicit 'Draft' or user-selected lifecycle status!
@@ -359,8 +562,9 @@ public class TripsController : ControllerBase
             Via = request.Via,
             StartDateTime = request.StartDateTime,
             EndDateTime = request.EndDateTime,
-            Duration = request.Duration ?? "3D 2N",
-            TotalSeats = request.TotalSeats > 0 ? request.TotalSeats : 40,
+            LastBookingDate = request.LastBookingDate,
+            Duration = request.Duration ?? string.Empty,
+            TotalSeats = request.TotalSeats,
             BookedSeats = 0,
             FoodInfo = request.FoodInfo ?? "With Food and Snacks",
             PickupDrop = request.PickupDrop ?? "Available with extra charges",
@@ -396,6 +600,7 @@ public class TripsController : ControllerBase
 
         if (request.Schedules != null && request.Schedules.Any())
         {
+            int schedIdx = 0;
             foreach (var s in request.Schedules)
             {
                 var schedStatus = ScheduleStatus.Scheduled;
@@ -432,7 +637,8 @@ public class TripsController : ControllerBase
                     Status = schedStatus,
                     AssignedPersonResource = s.AssignedPersonResource,
                     Notes = s.Notes,
-                    Location = s.Location
+                    Location = s.Location,
+                    SortOrder = s.SortOrder ?? schedIdx++
                 };
 
                 trip.Schedules.Add(sched);
@@ -514,6 +720,31 @@ public class TripsController : ControllerBase
             return NotFound(new { message = "Trip not found." });
         }
 
+        if (trip.Status == TripStatus.Completed)
+        {
+            return BadRequest(new { message = "Completed trips are historical records and cannot be edited. Clone the trip to create a new draft." });
+        }
+
+        if (request.EndDateTime <= request.StartDateTime)
+        {
+            return BadRequest(new { message = "End Date & Time must be after Start Date & Time." });
+        }
+
+        if (request.LastBookingDate.HasValue && request.LastBookingDate.Value.ToLocalTime().Date >= request.StartDateTime.ToLocalTime().Date)
+        {
+            return BadRequest(new { message = "Last Booking Date must be strictly before the Trip Start Date." });
+        }
+
+        if (request.Days != null)
+        {
+            var minDay = request.StartDateTime.Date.AddDays(-1);
+            var maxDay = request.EndDateTime.Date.AddDays(1);
+            if (request.Days.Any(d => d.DayDate.HasValue && (d.DayDate.Value.Date < minDay || d.DayDate.Value.Date > maxDay)))
+            {
+                return BadRequest(new { message = "Itinerary day dates must fall within the trip Start Date and End Date." });
+            }
+        }
+
         trip.Name = request.Name.Trim();
         trip.Description = request.Description;
         trip.ThumbnailUrl = request.ThumbnailUrl;
@@ -523,6 +754,10 @@ public class TripsController : ControllerBase
         trip.Via = request.Via;
         trip.StartDateTime = request.StartDateTime;
         trip.EndDateTime = request.EndDateTime;
+        if (request.LastBookingDate.HasValue)
+        {
+            trip.LastBookingDate = request.LastBookingDate.Value;
+        }
         trip.Duration = request.Duration ?? trip.Duration;
         trip.TotalSeats = request.TotalSeats;
         trip.FoodInfo = request.FoodInfo ?? trip.FoodInfo;
@@ -570,6 +805,7 @@ public class TripsController : ControllerBase
         {
             _context.TripItinerarySchedules.RemoveRange(trip.Schedules);
             trip.Schedules.Clear();
+            int schedIdx = 0;
             foreach (var s in request.Schedules)
             {
                 var schedStatus = ScheduleStatus.Scheduled;
@@ -605,7 +841,8 @@ public class TripsController : ControllerBase
                     Status = schedStatus,
                     AssignedPersonResource = s.AssignedPersonResource,
                     Notes = s.Notes,
-                    Location = s.Location
+                    Location = s.Location,
+                    SortOrder = s.SortOrder ?? schedIdx++
                 });
             }
         }
@@ -662,15 +899,36 @@ public class TripsController : ControllerBase
     public async Task<ActionResult> PublishTrip(Guid id)
     {
         var tenantId = _tenantService.GetCurrentTenantId();
-        var trip = await _context.Trips.FirstOrDefaultAsync(t => t.Id == id && t.TenantId == tenantId);
+        var trip = await _context.Trips
+            .Include(t => t.Days)
+            .Include(t => t.Schedules)
+            .FirstOrDefaultAsync(t => t.Id == id && t.TenantId == tenantId);
         if (trip == null)
         {
             return NotFound(new { message = "Trip not found." });
         }
 
-        if (string.IsNullOrWhiteSpace(trip.Name) || string.IsNullOrWhiteSpace(trip.Origin) || string.IsNullOrWhiteSpace(trip.Destination))
+        var missing = new List<string>();
+        if (string.IsNullOrWhiteSpace(trip.Name)) missing.Add("Trip Name");
+        if (string.IsNullOrWhiteSpace(trip.Origin)) missing.Add("Origin");
+        if (string.IsNullOrWhiteSpace(trip.Destination)) missing.Add("Destination");
+        if (trip.EndDateTime <= trip.StartDateTime) missing.Add("Valid Start & End Dates");
+        if (trip.TotalSeats <= 0) missing.Add("Total Seats (> 0)");
+        if (trip.AdultPrice <= 0) missing.Add("Adult Selling Price (> 0)");
+        if (!trip.Days.Any() && !trip.Schedules.Any()) missing.Add("At least 1 Itinerary Day or Schedule");
+
+        if (trip.LastBookingDate.HasValue && trip.LastBookingDate.Value.ToLocalTime().Date >= trip.StartDateTime.ToLocalTime().Date)
         {
-            return BadRequest(new { message = "Trip must have a valid Name, Origin, and Destination before publishing." });
+            missing.Add("Last Booking Date before Start Date");
+        }
+
+        if (missing.Any())
+        {
+            return BadRequest(new
+            {
+                message = $"Cannot publish incomplete trip. Missing/invalid: {string.Join(", ", missing)}.",
+                missingFields = missing
+            });
         }
 
         var baseSlug = trip.Name.ToLower()
@@ -734,8 +992,23 @@ public class TripsController : ControllerBase
 
         if (Enum.TryParse<TripStatus>(request.Status, true, out var newStatus))
         {
+            if (newStatus == TripStatus.Active)
+            {
+                var businessToday = DateTime.Now.Date;
+                var tripStartDate = trip.StartDateTime.ToLocalTime().Date;
+                if (businessToday < tripStartDate)
+                {
+                    return BadRequest(new { message = $"Trip cannot be started before its scheduled start date ({trip.StartDateTime.ToLocalTime():dd MMM yyyy})." });
+                }
+            }
+
             trip.Status = newStatus;
             trip.UpdatedAt = DateTime.UtcNow;
+
+            if (newStatus == TripStatus.Completed || newStatus == TripStatus.Canceled || newStatus == TripStatus.Archived)
+            {
+                trip.IsPublished = false;
+            }
 
             _context.ActivityLogs.Add(new ActivityLog
             {
@@ -753,6 +1026,109 @@ public class TripsController : ControllerBase
         }
 
         return BadRequest(new { message = "Invalid status. Valid statuses: Draft, Upcoming, Active, Completed, Canceled, Archived." });
+    }
+
+    [HttpPost("{id}/clone")]
+    public async Task<ActionResult> CloneTrip(Guid id)
+    {
+        var tenantId = _tenantService.GetCurrentTenantId();
+        var source = await _context.Trips
+            .Include(t => t.Days)
+            .Include(t => t.Schedules)
+            .FirstOrDefaultAsync(t => t.Id == id && t.TenantId == tenantId);
+
+        if (source == null)
+        {
+            return NotFound(new { message = "Trip not found." });
+        }
+
+        var existingCount = await _context.Trips.CountAsync(t => t.TenantId == tenantId);
+        var newCode = $"TRP-{DateTime.UtcNow:yyyy}-{(existingCount + 1):D4}-{Guid.NewGuid().ToString("N")[..4].ToUpper()}";
+
+        var clone = new Trip
+        {
+            TenantId = tenantId,
+            TripCode = newCode,
+            Name = $"{source.Name} (Copy)",
+            Description = source.Description,
+            ThumbnailUrl = source.ThumbnailUrl,
+            Category = source.Category,
+            Origin = source.Origin,
+            Destination = source.Destination,
+            Via = source.Via,
+            StartDateTime = source.StartDateTime,
+            EndDateTime = source.EndDateTime,
+            LastBookingDate = source.LastBookingDate,
+            Duration = source.Duration,
+            TotalSeats = source.TotalSeats,
+            BookedSeats = 0,
+            FoodInfo = source.FoodInfo,
+            PickupDrop = source.PickupDrop,
+            AdultPrice = source.AdultPrice,
+            AdultSpends = source.AdultSpends,
+            AdultMargin = source.AdultMargin,
+            ChildPrice = source.ChildPrice,
+            ChildSpends = source.ChildSpends,
+            ChildMargin = source.ChildMargin,
+            Status = TripStatus.Draft,
+            IsPublished = false,
+            PublicSlug = null,
+            CustomFieldsJson = source.CustomFieldsJson,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+
+        var dayIdMap = new Dictionary<Guid, Guid>();
+        foreach (var d in source.Days.OrderBy(x => x.DayNumber))
+        {
+            var newDayId = Guid.NewGuid();
+            dayIdMap[d.Id] = newDayId;
+            clone.Days.Add(new TripItineraryDay
+            {
+                Id = newDayId,
+                TenantId = tenantId,
+                TripId = clone.Id,
+                DayNumber = d.DayNumber,
+                Title = d.Title,
+                DayDate = d.DayDate
+            });
+        }
+
+        foreach (var s in source.Schedules.OrderBy(x => x.DayNumber).ThenBy(x => x.SortOrder))
+        {
+            clone.Schedules.Add(new TripItinerarySchedule
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                TripId = clone.Id,
+                DayId = s.DayId.HasValue && dayIdMap.TryGetValue(s.DayId.Value, out var mappedDayId) ? mappedDayId : null,
+                DayNumber = s.DayNumber,
+                DayDate = s.DayDate,
+                TimeString = s.TimeString,
+                Activity = s.Activity,
+                Description = s.Description,
+                ActivityType = s.ActivityType,
+                Status = ScheduleStatus.Scheduled,
+                Location = s.Location,
+                Notes = s.Notes,
+                SortOrder = s.SortOrder
+            });
+        }
+
+        _context.Trips.Add(clone);
+        _context.ActivityLogs.Add(new ActivityLog
+        {
+            TenantId = tenantId,
+            UserName = "Current User",
+            Action = "Clone",
+            EntityType = "Trip",
+            EntityId = clone.Id,
+            Description = $"Cloned trip {source.Name} into new draft {clone.Name}",
+            Timestamp = DateTime.UtcNow
+        });
+
+        await _context.SaveChangesAsync();
+        return Ok(new { id = clone.Id, tripCode = clone.TripCode, name = clone.Name, status = clone.Status.ToString() });
     }
 
     // =========================================================================
@@ -849,6 +1225,11 @@ public class TripsController : ControllerBase
             if (match != null) dayId = match.Id;
         }
 
+        var maxSort = await _context.TripItinerarySchedules
+            .Where(s => s.TripId == trip.Id && s.DayNumber == request.DayNumber && s.TenantId == tenantId)
+            .Select(s => (int?)s.SortOrder)
+            .MaxAsync() ?? -1;
+
         var schedule = new TripItinerarySchedule
         {
             TenantId = tenantId,
@@ -865,7 +1246,8 @@ public class TripsController : ControllerBase
             Status = schedStatus,
             AssignedPersonResource = request.AssignedPersonResource,
             Notes = request.Notes,
-            Location = request.Location
+            Location = request.Location,
+            SortOrder = request.SortOrder ?? (maxSort + 1)
         };
 
         _context.TripItinerarySchedules.Add(schedule);
@@ -885,7 +1267,8 @@ public class TripsController : ControllerBase
             schedule.Status.ToString(),
             schedule.AssignedPersonResource,
             schedule.Notes,
-            schedule.Location
+            schedule.Location,
+            schedule.SortOrder
         ));
     }
 
@@ -912,6 +1295,10 @@ public class TripsController : ControllerBase
         schedule.AssignedPersonResource = request.AssignedPersonResource;
         schedule.Notes = request.Notes;
         schedule.Location = request.Location;
+        if (request.SortOrder.HasValue)
+        {
+            schedule.SortOrder = request.SortOrder.Value;
+        }
 
         await _context.SaveChangesAsync();
 
@@ -929,8 +1316,41 @@ public class TripsController : ControllerBase
             schedule.Status.ToString(),
             schedule.AssignedPersonResource,
             schedule.Notes,
-            schedule.Location
+            schedule.Location,
+            schedule.SortOrder
         ));
+    }
+
+    [HttpPost("{id}/schedules/reorder")]
+    public async Task<ActionResult> ReorderSchedules(Guid id, [FromBody] ReorderSchedulesRequest request)
+    {
+        if (request.Items == null || !request.Items.Any())
+        {
+            return BadRequest(new { message = "Schedule order items are required." });
+        }
+
+        var tenantId = _tenantService.GetCurrentTenantId();
+        var tripExists = await _context.Trips.AnyAsync(t => t.Id == id && t.TenantId == tenantId);
+        if (!tripExists)
+        {
+            return NotFound(new { message = "Trip not found." });
+        }
+
+        var schedules = await _context.TripItinerarySchedules
+            .Where(s => s.TripId == id && s.TenantId == tenantId)
+            .ToListAsync();
+
+        var orderMap = request.Items.ToDictionary(i => i.ScheduleId, i => i.SortOrder);
+        foreach (var sched in schedules)
+        {
+            if (orderMap.TryGetValue(sched.Id, out var newOrder))
+            {
+                sched.SortOrder = newOrder;
+            }
+        }
+
+        await _context.SaveChangesAsync();
+        return Ok(new { message = "Schedules reordered successfully." });
     }
 
     [HttpDelete("{id}/schedules/{scheduleId}")]
@@ -959,6 +1379,15 @@ public class TripsController : ControllerBase
             return BadRequest(new { message = "Traveller Name is required." });
         }
 
+        if (!string.IsNullOrWhiteSpace(request.Contact))
+        {
+            var normalizedContact = request.Contact.Trim();
+            if (!Regex.IsMatch(normalizedContact, @"^(\+[1-9]\d{6,14}|\d{10,15})$"))
+            {
+                return BadRequest(new { message = "Invalid contact phone format. Provide a valid E.164 or 10-15 digit phone number." });
+            }
+        }
+
         var tenantId = _tenantService.GetCurrentTenantId();
         var trip = await _context.Trips.FirstOrDefaultAsync(t => t.Id == id && t.TenantId == tenantId);
         if (trip == null)
@@ -966,24 +1395,53 @@ public class TripsController : ControllerBase
             return NotFound(new { message = "Trip not found." });
         }
 
-        var age = request.Age.GetValueOrDefault(28);
-        var gender = !string.IsNullOrWhiteSpace(request.Gender) ? request.Gender.Trim() : "Female";
-        var ageGender = $"{age} / {gender}";
-
-        var paymentStatus = PaymentStatus.Paid;
-        if (!string.IsNullOrWhiteSpace(request.PaymentStatus) && Enum.TryParse<PaymentStatus>(request.PaymentStatus, true, out var parsedPs))
+        if (trip.BookedSeats >= trip.TotalSeats)
         {
-            paymentStatus = parsedPs;
+            return BadRequest(new { message = $"Trip is at full capacity ({trip.TotalSeats} seats booked). Cannot add more travellers." });
         }
 
-        var paidAmount = request.PaidAmount.GetValueOrDefault(trip.AdultPrice);
-        var balanceAmount = request.BalanceAmount.GetValueOrDefault(Math.Max(0, trip.AdultPrice - paidAmount));
+        var originCity = (trip.Origin ?? string.Empty).Split(',')[0].Trim();
+        if (!string.IsNullOrWhiteSpace(originCity))
+        {
+            if (!string.IsNullOrWhiteSpace(request.PickupLocation) &&
+                !request.PickupLocation.Contains(originCity, StringComparison.OrdinalIgnoreCase))
+            {
+                return BadRequest(new { message = $"Pickup location must be inside {originCity}. Outside locations are not allowed." });
+            }
+            if (!string.IsNullOrWhiteSpace(request.DropLocation) &&
+                !request.DropLocation.Contains(originCity, StringComparison.OrdinalIgnoreCase))
+            {
+                return BadRequest(new { message = $"Drop location must be inside {originCity}. Outside locations are not allowed." });
+            }
+        }
+
+        var age = request.Age.GetValueOrDefault(28);
+        if (request.DateOfBirth.HasValue && request.DateOfBirth.Value != default)
+        {
+            var dob = request.DateOfBirth.Value.Date;
+            var today = DateTime.UtcNow.Date;
+            age = Math.Max(0, today.Year - dob.Year - (today.DayOfYear < dob.DayOfYear ? 1 : 0));
+        }
+        var gender = !string.IsNullOrWhiteSpace(request.Gender) ? request.Gender.Trim() : "Unspecified";
+        var ageGender = $"{age} / {gender}";
+        var pricingTier = string.IsNullOrWhiteSpace(request.PricingTier)
+            ? (age < 12 ? "Child" : "Adult")
+            : (string.Equals(request.PricingTier, "Child", StringComparison.OrdinalIgnoreCase) ? "Child" : "Adult");
+        var unitPrice = pricingTier == "Child" ? trip.ChildPrice : trip.AdultPrice;
+
+        var paidAmount = Math.Max(0, request.PaidAmount.GetValueOrDefault(unitPrice));
+        var balanceAmount = Math.Max(0, unitPrice - paidAmount);
+
+        var paymentStatus = PaymentStatus.Pending;
+        if (balanceAmount <= 0 && unitPrice > 0) paymentStatus = PaymentStatus.Paid;
+        else if (paidAmount > 0 && balanceAmount > 0) paymentStatus = PaymentStatus.Partial;
 
         var traveller = new TripMember
         {
             TenantId = tenantId,
             TripId = trip.Id,
             TravellerName = request.TravellerName.Trim(),
+            DateOfBirth = request.DateOfBirth.HasValue ? DateTime.SpecifyKind(request.DateOfBirth.Value.Date, DateTimeKind.Utc) : null,
             Age = age,
             Gender = gender,
             AgeGender = ageGender,
@@ -992,14 +1450,41 @@ public class TripsController : ControllerBase
             PickupLocation = request.PickupLocation?.Trim(),
             DropLocation = request.DropLocation?.Trim(),
             PaymentStatus = paymentStatus,
+            PricingTier = pricingTier,
+            BookingStatus = "Confirmed",
+            TotalAmount = unitPrice,
             PaidAmount = paidAmount,
             BalanceAmount = balanceAmount,
             FoodInfo = request.FoodInfo ?? "Non-Veg",
+            Notes = request.Notes?.Trim(),
             CustomFieldsJson = request.CustomFieldsJson ?? "{}"
         };
 
         _context.TripMembers.Add(traveller);
         trip.BookedSeats += 1;
+
+        if (paidAmount > 0)
+        {
+            Enum.TryParse<PaymentMode>(request.PaymentMode ?? "Online", true, out var pMode);
+            var payCount = await _context.Payments.CountAsync() + 1;
+            _context.Payments.Add(new Payment
+            {
+                TenantId = tenantId,
+                TripId = trip.Id,
+                TripCode = trip.TripCode,
+                TripName = trip.Name,
+                PaymentType = "TravellerPayment",
+                TravellerId = traveller.Id,
+                TravellerName = traveller.TravellerName,
+                Amount = paidAmount,
+                Balance = balanceAmount,
+                PaymentMode = pMode,
+                Status = paymentStatus,
+                PaymentDate = DateTime.UtcNow,
+                ReceiptNumber = $"TRV-{DateTime.UtcNow.Year}{payCount:D4}",
+                Notes = "Initial booking payment"
+            });
+        }
 
         await _context.SaveChangesAsync();
 
@@ -1017,7 +1502,11 @@ public class TripsController : ControllerBase
             traveller.PaidAmount,
             traveller.BalanceAmount,
             traveller.FoodInfo,
-            traveller.CustomFieldsJson
+            traveller.CustomFieldsJson,
+            traveller.PricingTier,
+            traveller.BookingStatus,
+            traveller.TotalAmount,
+            traveller.Notes
         ));
     }
 
@@ -1045,7 +1534,217 @@ public class TripsController : ControllerBase
     }
 
     // =========================================================================
-    // TEAM & RESOURCE ASSIGNMENTS
+    // TRAVELLER PAYMENTS, BOOKING REVIEW, TEAM/RESOURCE SLOTS & EXPENSES
+    // =========================================================================
+    [HttpPost("{id}/travellers/{travellerId}/payments")]
+    public async Task<ActionResult<TripTravellerDto>> RecordTravellerPayment(Guid id, Guid travellerId, [FromBody] RecordTravellerPaymentRequest request)
+    {
+        if (request.Amount <= 0)
+        {
+            return BadRequest(new { message = "Payment amount must be greater than zero." });
+        }
+
+        var tenantId = _tenantService.GetCurrentTenantId();
+        var trip = await _context.Trips.FirstOrDefaultAsync(t => t.Id == id && t.TenantId == tenantId);
+        if (trip == null) return NotFound(new { message = "Trip not found." });
+
+        var traveller = await _context.TripMembers.FirstOrDefaultAsync(m => m.Id == travellerId && m.TripId == id && m.TenantId == tenantId);
+        if (traveller == null) return NotFound(new { message = "Traveller not found." });
+
+        traveller.PaidAmount += request.Amount;
+        var totalDue = traveller.TotalAmount > 0 ? traveller.TotalAmount : (traveller.PricingTier == "Child" ? trip.ChildPrice : trip.AdultPrice);
+        traveller.TotalAmount = totalDue;
+        traveller.BalanceAmount = Math.Max(0, totalDue - traveller.PaidAmount);
+        traveller.PaymentStatus = traveller.BalanceAmount <= 0 ? PaymentStatus.Paid : PaymentStatus.Partial;
+
+        Enum.TryParse<PaymentMode>(request.PaymentMode, true, out var pMode);
+        var payCount = await _context.Payments.CountAsync() + 1;
+        _context.Payments.Add(new Payment
+        {
+            TenantId = tenantId,
+            TripId = trip.Id,
+            TripCode = trip.TripCode,
+            TripName = trip.Name,
+            PaymentType = "TravellerPayment",
+            TravellerId = traveller.Id,
+            TravellerName = traveller.TravellerName,
+            Amount = request.Amount,
+            Balance = traveller.BalanceAmount,
+            PaymentMode = pMode,
+            Status = traveller.PaymentStatus,
+            PaymentDate = DateTime.UtcNow,
+            ReceiptNumber = $"TRV-{DateTime.UtcNow.Year}{payCount:D4}",
+            Notes = request.Notes?.Trim()
+        });
+
+        await _context.SaveChangesAsync();
+
+        return Ok(new TripTravellerDto(
+            traveller.Id, traveller.TravellerName, traveller.Age, traveller.Gender, traveller.AgeGender,
+            traveller.Contact, traveller.Type, traveller.PickupLocation, traveller.DropLocation,
+            traveller.PaymentStatus.ToString(), traveller.PaidAmount, traveller.BalanceAmount,
+            traveller.FoodInfo, traveller.CustomFieldsJson, traveller.PricingTier, traveller.BookingStatus,
+            traveller.TotalAmount, traveller.Notes
+        ));
+    }
+
+    [HttpPost("{id}/bookings/{bookingId}/confirm")]
+    public async Task<ActionResult> ConfirmBookingRequest(Guid id, Guid bookingId)
+    {
+        var tenantId = _tenantService.GetCurrentTenantId();
+        var trip = await _context.Trips.FirstOrDefaultAsync(t => t.Id == id && t.TenantId == tenantId);
+        if (trip == null) return NotFound(new { message = "Trip not found." });
+
+        var booking = await _context.BookingRequests
+            .Include(b => b.Passengers)
+            .FirstOrDefaultAsync(b => b.Id == bookingId && b.TripId == id && b.TenantId == tenantId);
+        if (booking == null) return NotFound(new { message = "Booking request not found." });
+
+        if (booking.Status != BookingRequestStatus.Pending)
+        {
+            return BadRequest(new { message = $"Booking request is already {booking.Status}." });
+        }
+
+        var alreadyConverted = await _context.TripMembers.AnyAsync(m => m.BookingRequestId == booking.Id && m.TenantId == tenantId);
+        if (alreadyConverted)
+        {
+            return BadRequest(new { message = "Travellers for this booking request have already been created." });
+        }
+
+        var seatsNeeded = booking.Passengers.Any() ? booking.Passengers.Count : (booking.AdultCount + booking.ChildCount);
+        var available = Math.Max(0, trip.TotalSeats - trip.BookedSeats);
+        if (seatsNeeded > available)
+        {
+            return BadRequest(new { message = $"Cannot confirm: {seatsNeeded} seat(s) requested, but only {available} seat(s) available." });
+        }
+
+        var pickupDisplay = booking.PickupAddress ?? booking.PickupPlaceName ?? booking.PickupLocation;
+        var dropDisplay = booking.DropAddress ?? booking.DropPlaceName ?? booking.DropLocation;
+
+        if (booking.Passengers.Any())
+        {
+            for (int i = 0; i < booking.Passengers.Count; i++)
+            {
+                var p = booking.Passengers[i];
+                var age = Math.Max(0, DateTime.UtcNow.Year - p.DateOfBirth.Year - (DateTime.UtcNow.DayOfYear < p.DateOfBirth.DayOfYear ? 1 : 0));
+                var tier = string.IsNullOrWhiteSpace(p.PricingTier) ? (age < 12 ? "Child" : "Adult") : p.PricingTier;
+                var price = tier == "Child" ? trip.ChildPrice : trip.AdultPrice;
+
+                _context.TripMembers.Add(new TripMember
+                {
+                    TenantId = tenantId,
+                    TripId = trip.Id,
+                    BookingRequestId = booking.Id,
+                    TravellerName = p.FullName,
+                    DateOfBirth = p.DateOfBirth,
+                    Age = age,
+                    Gender = "Unspecified",
+                    AgeGender = $"{age} / Unspecified",
+                    Contact = booking.Phone,
+                    Type = i == 0 ? "Main" : "Sub",
+                    PickupLocation = pickupDisplay,
+                    DropLocation = dropDisplay,
+                    PricingTier = tier,
+                    BookingStatus = "Confirmed",
+                    PaymentStatus = PaymentStatus.Pending,
+                    TotalAmount = price,
+                    PaidAmount = 0,
+                    BalanceAmount = price,
+                    FoodInfo = p.FoodPreference,
+                    Notes = booking.Notes
+                });
+            }
+        }
+        else
+        {
+            // Legacy fallback when no individual passenger rows exist
+            for (int i = 0; i < booking.AdultCount; i++)
+            {
+                _context.TripMembers.Add(new TripMember
+                {
+                    TenantId = tenantId,
+                    TripId = trip.Id,
+                    BookingRequestId = booking.Id,
+                    TravellerName = i == 0 ? booking.CustomerName : $"{booking.CustomerName} (Adult {i + 1})",
+                    Age = 30,
+                    Gender = "Unspecified",
+                    AgeGender = "30 / Unspecified",
+                    Contact = booking.Phone,
+                    Type = i == 0 ? "Main" : "Sub",
+                    PickupLocation = pickupDisplay,
+                    DropLocation = dropDisplay,
+                    PricingTier = "Adult",
+                    BookingStatus = "Confirmed",
+                    PaymentStatus = PaymentStatus.Pending,
+                    TotalAmount = trip.AdultPrice,
+                    PaidAmount = 0,
+                    BalanceAmount = trip.AdultPrice,
+                    FoodInfo = booking.FoodPreference,
+                    Notes = booking.Notes
+                });
+            }
+
+            for (int i = 0; i < booking.ChildCount; i++)
+            {
+                _context.TripMembers.Add(new TripMember
+                {
+                    TenantId = tenantId,
+                    TripId = trip.Id,
+                    BookingRequestId = booking.Id,
+                    TravellerName = $"{booking.CustomerName} (Child {i + 1})",
+                    Age = 10,
+                    Gender = "Unspecified",
+                    AgeGender = "10 / Unspecified",
+                    Contact = booking.Phone,
+                    Type = "Sub",
+                    PickupLocation = pickupDisplay,
+                    DropLocation = dropDisplay,
+                    PricingTier = "Child",
+                    BookingStatus = "Confirmed",
+                    PaymentStatus = PaymentStatus.Pending,
+                    TotalAmount = trip.ChildPrice,
+                    PaidAmount = 0,
+                    BalanceAmount = trip.ChildPrice,
+                    FoodInfo = booking.FoodPreference,
+                    Notes = booking.Notes
+                });
+            }
+        }
+
+        trip.BookedSeats += seatsNeeded;
+        booking.Status = BookingRequestStatus.Confirmed;
+        booking.ReviewedAt = DateTime.UtcNow;
+
+        _context.ActivityLogs.Add(new ActivityLog
+        {
+            TenantId = tenantId,
+            UserName = "Current User",
+            Action = "ConfirmBooking",
+            EntityType = "Trip",
+            EntityId = trip.Id,
+            Description = $"Confirmed booking request from {booking.CustomerName} ({seatsNeeded} seat(s))",
+            Timestamp = DateTime.UtcNow
+        });
+
+        await _context.SaveChangesAsync();
+        return Ok(new { message = $"Confirmed {seatsNeeded} seat(s) for {booking.CustomerName}." });
+    }
+
+    [HttpPost("{id}/bookings/{bookingId}/reject")]
+    public async Task<ActionResult> RejectBookingRequest(Guid id, Guid bookingId)
+    {
+        var tenantId = _tenantService.GetCurrentTenantId();
+        var booking = await _context.BookingRequests.FirstOrDefaultAsync(b => b.Id == bookingId && b.TripId == id && b.TenantId == tenantId);
+        if (booking == null) return NotFound(new { message = "Booking request not found." });
+
+        booking.Status = BookingRequestStatus.Rejected;
+        booking.ReviewedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync();
+        return Ok(new { message = "Booking request rejected." });
+    }
+
+    // =========================================================================
+    // TEAM & RESOURCE ASSIGNMENTS + CONFLICT CHECK
     // =========================================================================
     [HttpPost("{id}/team")]
     public async Task<ActionResult> AssignTeam(Guid id, [FromBody] TripTeamAssignment assignment)
@@ -1057,6 +1756,12 @@ public class TripsController : ControllerBase
             return NotFound(new { message = "Trip not found." });
         }
 
+        var exists = await _context.TripTeamAssignments.AnyAsync(a => a.TripId == id && a.MemberId == assignment.MemberId && a.TenantId == tenantId);
+        if (exists)
+        {
+            return Conflict(new { message = "This team member is already assigned to this trip." });
+        }
+
         assignment.TenantId = trip.TenantId;
         assignment.TripId = trip.Id;
 
@@ -1065,8 +1770,50 @@ public class TripsController : ControllerBase
         return Ok(assignment);
     }
 
+    [HttpDelete("{id}/team/{assignmentId}")]
+    public async Task<ActionResult> UnassignTeam(Guid id, Guid assignmentId)
+    {
+        var tenantId = _tenantService.GetCurrentTenantId();
+        var item = await _context.TripTeamAssignments.FirstOrDefaultAsync(a => a.Id == assignmentId && a.TripId == id && a.TenantId == tenantId);
+        if (item == null) return NotFound(new { message = "Team assignment not found." });
+
+        _context.TripTeamAssignments.Remove(item);
+        await _context.SaveChangesAsync();
+        return Ok(new { message = "Team member unassigned." });
+    }
+
+    [HttpGet("{id}/resources/conflict")]
+    public async Task<ActionResult<ResourceConflictDto>> CheckResourceConflict(Guid id, [FromQuery] Guid resourceId)
+    {
+        var tenantId = _tenantService.GetCurrentTenantId();
+        var trip = await _context.Trips.FirstOrDefaultAsync(t => t.Id == id && t.TenantId == tenantId);
+        if (trip == null) return NotFound(new { message = "Trip not found." });
+
+        var overlappingTrip = await _context.TripResourceAssignments
+            .Where(ra => ra.ResourceId == resourceId && ra.TripId != id && ra.TenantId == tenantId)
+            .Join(_context.Trips.Where(t => t.TenantId == tenantId && t.Status != TripStatus.Canceled && t.Status != TripStatus.Archived && t.Status != TripStatus.Completed),
+                ra => ra.TripId,
+                t => t.Id,
+                (ra, t) => t)
+            .FirstOrDefaultAsync(t => t.StartDateTime <= trip.EndDateTime && t.EndDateTime >= trip.StartDateTime);
+
+        if (overlappingTrip != null)
+        {
+            return Ok(new ResourceConflictDto(
+                true,
+                overlappingTrip.TripCode,
+                overlappingTrip.Name,
+                overlappingTrip.StartDateTime,
+                overlappingTrip.EndDateTime,
+                $"Conflict: Already assigned to {overlappingTrip.TripCode} ({overlappingTrip.Name}) from {overlappingTrip.StartDateTime:dd MMM} to {overlappingTrip.EndDateTime:dd MMM}."
+            ));
+        }
+
+        return Ok(new ResourceConflictDto(false, null, null, null, null, null));
+    }
+
     [HttpPost("{id}/resources")]
-    public async Task<ActionResult> AssignResource(Guid id, [FromBody] TripResourceAssignment assignment)
+    public async Task<ActionResult> AssignResource(Guid id, [FromBody] AssignResourceSlotRequest request)
     {
         var tenantId = _tenantService.GetCurrentTenantId();
         var trip = await _context.Trips.FirstOrDefaultAsync(t => t.Id == id && t.TenantId == tenantId);
@@ -1075,12 +1822,20 @@ public class TripsController : ControllerBase
             return NotFound(new { message = "Trip not found." });
         }
 
-        assignment.TenantId = trip.TenantId;
-        assignment.TripId = trip.Id;
+        var assignment = new TripResourceAssignment
+        {
+            TenantId = trip.TenantId,
+            TripId = trip.Id,
+            ResourceId = request.ResourceId,
+            DayNumber = Math.Max(1, request.DayNumber),
+            AllocationDate = request.AllocationDate ?? trip.StartDateTime.AddDays(Math.Max(0, request.DayNumber - 1)),
+            TimeString = request.TimeString,
+            Notes = request.Notes
+        };
 
         _context.TripResourceAssignments.Add(assignment);
 
-        var res = await _context.Resources.FirstOrDefaultAsync(r => r.Id == assignment.ResourceId && r.TenantId == tenantId);
+        var res = await _context.Resources.FirstOrDefaultAsync(r => r.Id == request.ResourceId && r.TenantId == tenantId);
         if (res != null)
         {
             res.CurrentTripId = trip.Id;
@@ -1090,6 +1845,66 @@ public class TripsController : ControllerBase
 
         await _context.SaveChangesAsync();
         return Ok(assignment);
+    }
+
+    [HttpDelete("{id}/resources/{assignmentId}")]
+    public async Task<ActionResult> UnassignResource(Guid id, Guid assignmentId)
+    {
+        var tenantId = _tenantService.GetCurrentTenantId();
+        var item = await _context.TripResourceAssignments.FirstOrDefaultAsync(a => a.Id == assignmentId && a.TripId == id && a.TenantId == tenantId);
+        if (item == null) return NotFound(new { message = "Resource assignment not found." });
+
+        _context.TripResourceAssignments.Remove(item);
+        await _context.SaveChangesAsync();
+        return Ok(new { message = "Resource allocation removed." });
+    }
+
+    // =========================================================================
+    // TRIP OPERATIONAL EXPENSES
+    // =========================================================================
+    [HttpPost("{id}/expenses")]
+    public async Task<ActionResult<TripExpenseDto>> AddExpense(Guid id, [FromBody] CreateTripExpenseRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Title) || request.Amount <= 0)
+        {
+            return BadRequest(new { message = "Expense title and positive amount are required." });
+        }
+
+        var tenantId = _tenantService.GetCurrentTenantId();
+        var trip = await _context.Trips.FirstOrDefaultAsync(t => t.Id == id && t.TenantId == tenantId);
+        if (trip == null) return NotFound(new { message = "Trip not found." });
+
+        var expense = new TripExpense
+        {
+            TenantId = tenantId,
+            TripId = trip.Id,
+            Category = string.IsNullOrWhiteSpace(request.Category) ? "Other" : request.Category.Trim(),
+            Title = request.Title.Trim(),
+            Amount = request.Amount,
+            ExpenseDate = request.ExpenseDate ?? DateTime.UtcNow,
+            VendorOrPayee = request.VendorOrPayee?.Trim(),
+            Notes = request.Notes?.Trim()
+        };
+
+        _context.TripExpenses.Add(expense);
+        await _context.SaveChangesAsync();
+
+        return Ok(new TripExpenseDto(
+            expense.Id, expense.TripId, expense.Category, expense.Title,
+            expense.Amount, expense.ExpenseDate, expense.VendorOrPayee, expense.Notes
+        ));
+    }
+
+    [HttpDelete("{id}/expenses/{expenseId}")]
+    public async Task<ActionResult> DeleteExpense(Guid id, Guid expenseId)
+    {
+        var tenantId = _tenantService.GetCurrentTenantId();
+        var expense = await _context.TripExpenses.FirstOrDefaultAsync(e => e.Id == expenseId && e.TripId == id && e.TenantId == tenantId);
+        if (expense == null) return NotFound(new { message = "Expense not found." });
+
+        _context.TripExpenses.Remove(expense);
+        await _context.SaveChangesAsync();
+        return Ok(new { message = "Expense deleted." });
     }
 
     [HttpDelete("{id}")]
