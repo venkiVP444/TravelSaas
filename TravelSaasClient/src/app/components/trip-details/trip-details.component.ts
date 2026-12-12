@@ -221,7 +221,7 @@ import {
           <!-- Functional Tab Bar -->
           <div class="tab-bar">
             <button [class.active]="activeTab === 'bookings'" (click)="activeTab = 'bookings'">
-              Booking Requests ({{ pendingBookingCount() }})
+              Booking History ({{ trip()?.bookingRequests?.length || 0 }})
             </button>
             <button [class.active]="activeTab === 'travellers'" (click)="activeTab = 'travellers'">
               Traveller Details ({{ trip()?.travellers?.length || 0 }})
@@ -550,6 +550,7 @@ import {
                   <td class="text-warning">₹{{ exp.amount | number }}</td>
                   <td>{{ exp.notes || '-' }}</td>
                   <td>
+                    <button class="del-sched-btn" (click)="openEditExpenseModal(exp)" title="Edit Expense">✎</button>
                     <button class="del-sched-btn" (click)="requestDeleteExpense(exp.id)" title="Delete Expense">✕</button>
                   </td>
                 </tr>
@@ -843,7 +844,7 @@ import {
       <div class="modal-backdrop" *ngIf="showExpenseModal" (click)="showExpenseModal = false">
         <div class="modal-content" (click)="$event.stopPropagation()">
           <div class="modal-header">
-            <h3>Record Operational Expense</h3>
+            <h3>{{ editingExpenseId ? 'Edit Operational Expense' : 'Record Operational Expense' }}</h3>
             <button class="close-x" (click)="showExpenseModal = false">✕</button>
           </div>
           <div class="modal-body">
@@ -1620,6 +1621,7 @@ export class TripDetailsComponent implements OnInit {
 
   // Record Expense Modal
   showExpenseModal = false;
+  editingExpenseId: string | null = null;
   expenseCategory = 'Vehicle';
   expenseTitle = '';
   expenseAmount = 0;
@@ -2274,11 +2276,22 @@ export class TripDetailsComponent implements OnInit {
   }
 
   openAddExpenseModal() {
+    this.editingExpenseId = null;
     this.expenseCategory = 'Vehicle';
     this.expenseTitle = '';
     this.expenseAmount = 0;
     this.expenseVendor = '';
     this.expenseNotes = '';
+    this.showExpenseModal = true;
+  }
+
+  openEditExpenseModal(expense: any) {
+    this.editingExpenseId = expense.id;
+    this.expenseCategory = expense.category || 'Other';
+    this.expenseTitle = expense.title || '';
+    this.expenseAmount = expense.amount || 0;
+    this.expenseVendor = expense.vendorOrPayee || '';
+    this.expenseNotes = expense.notes || '';
     this.showExpenseModal = true;
   }
 
@@ -2288,16 +2301,21 @@ export class TripDetailsComponent implements OnInit {
       this.toast.error('Expense title and positive amount are required.');
       return;
     }
-    this.api.addTripExpense(t.id, {
+    const payload = {
       category: this.expenseCategory,
       title: this.expenseTitle.trim(),
       amount: Number(this.expenseAmount),
       vendorOrPayee: this.expenseVendor.trim() || null,
       notes: this.expenseNotes.trim() || null
-    }).subscribe({
+    };
+    const request$ = this.editingExpenseId
+      ? this.api.updateTripExpense(t.id, this.editingExpenseId, payload)
+      : this.api.addTripExpense(t.id, payload);
+    request$.subscribe({
       next: () => {
-        this.toast.success('Expense recorded.');
+        this.toast.success(this.editingExpenseId ? 'Expense updated.' : 'Expense recorded.');
         this.showExpenseModal = false;
+        this.editingExpenseId = null;
         this.loadTrip(t.id);
       }
     });

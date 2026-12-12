@@ -42,6 +42,15 @@ public class DashboardController : ControllerBase
         var outstandingBalances = await _context.TripMembers
             .Where(m => m.BookingStatus != "Cancelled")
             .SumAsync(m => m.BalanceAmount);
+        var confirmedBookingValue = await _context.TripMembers
+            .Where(m => m.BookingStatus == "Confirmed")
+            .SumAsync(m => m.TotalAmount);
+        var actualCollected = await _context.Payments
+            .Where(p => p.Status == PaymentStatus.Paid)
+            .SumAsync(p => p.Amount);
+        var actualExpenses = await _context.TripExpenses
+            .SumAsync(e => e.Amount);
+        var actualProfit = actualCollected - actualExpenses;
 
         var recentLogs = await _context.ActivityLogs
             .OrderByDescending(l => l.Timestamp)
@@ -59,7 +68,12 @@ public class DashboardController : ControllerBase
             recentLogs,
             activeTrips,
             pendingBookings,
-            outstandingBalances
+            outstandingBalances,
+            totalRevenue,
+            confirmedBookingValue,
+            actualCollected,
+            actualExpenses,
+            actualProfit
         ));
     }
 }

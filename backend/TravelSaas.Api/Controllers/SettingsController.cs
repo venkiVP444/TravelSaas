@@ -12,7 +12,7 @@ namespace TravelSaas.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize]
+[Authorize(Policy = "AgencySettings")]
 public class SettingsController : ControllerBase
 {
     private readonly AppDbContext _context;

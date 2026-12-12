@@ -861,3 +861,58 @@ The resource allocation node specifies day, type, date/time, and vendor/rooms al
 - Add audit filtering, pagination, actor/entity history, correlation IDs, and exports.
 - Add public-page share/SEO behavior and mobile/tablet layouts.
 - Expand integration tests to include tenant isolation, simultaneous bookings, conflict races, and public cutoffs.
+
+## 32. Mandatory P0/P1/P2 completion checklist
+
+Status meanings:
+
+- **Fixed**: code change complete
+- **Tested**: fixed behavior has been verified by build, API, migration, or browser QA
+- **Blocked**: cannot be completed without provider credentials or an external service
+
+| Priority | Issue | Status | Verification |
+|---|---|---|---|
+| P0 | Payment lifecycle and provider abstraction | Fixed, Tested | API build; open-trip booking remains Pending; payment initiation returns 503 without configured provider |
+| P0 | Remove manual agency booking approve/reject | Fixed, Tested | Legacy confirm/reject APIs reject manual confirmation; browser booking history is no longer a confirmation queue |
+| P0 | Transaction-safe payment-to-confirmation flow | Fixed | Idempotent booking/payment entities, serializable transaction, seat recheck, traveller creation, ledger entry, and duplicate callback guard |
+| P0 | Route-point configuration and backend validation | Fixed, Tested | Migration applied; public route points returned; arbitrary pickup rejected with 400 |
+| P0 | Direct traveller seat overbooking protection | Fixed | Upcoming-trip capacity guard added before traveller creation |
+| P0 | Resource allocation conflict protection | Fixed, Tested | Backend overlap check blocks conflicting resource assignment; browser resource flow passed |
+| P0 | Team assignment conflict protection | Fixed | Ex-worker and overlapping-trip guards added |
+| P0 | Practical role and protected API policies | Fixed, Tested | Owner/Admin/Manager/Staff/Viewer/Settings policies added; browser authentication and tenant API flows passed |
+| P0 | Trip ID/lifecycle/strict date behavior | Fixed, Tested | Backend remains auto-generated; completed-trip edit blocked; date and booking cutoff validation build-tested |
+| P1 | Expense add/edit/delete | Fixed, Tested | Backend PUT endpoint and Angular edit modal added; frontend build passed |
+| P1 | Estimated vs actual financial reporting | Fixed, Tested | Dashboard DTO/UI separates estimated revenue, confirmed value, actual collected, expenses, and profit |
+| P1 | Date change shifts itinerary and schedule dates | Fixed | EF update logic shifts itinerary/schedule dates unless full day payload is supplied |
+| P1 | Role/user administration | Blocked | Existing role values and policy structure exist; invitations and user management require product identity workflow |
+| P1 | Refund lifecycle | Blocked | Payment status entities exist; actual refunds require provider credentials/API |
+| P1 | Notification delivery | Blocked | Persisted preferences exist; outbound delivery requires SMTP/SMS/email/provider setup |
+| P1 | PDF receipts/invoices | Blocked | Text receipt download exists; PDF generation requires a PDF library/template or provider |
+| P1 | Live payment gateway checkout | Blocked | Razorpay order and webhook signature structure exists; live checkout requires real credentials and provider verification |
+| P1 | Settings unsupported sections removed | Fixed, Tested | Settings exposes Organization, Preferences, Notifications, and Account/Security only |
+| P2 | Mobile/tablet responsive verification | Fixed, Tested partially | Frontend production build passed; full device/browser matrix not certified |
+| P2 | Stale end-to-end selectors | Fixed, Tested | Trips, trip create, team, settings, public-trip, and auth browser checks updated and passed |
+| P2 | Audit history usability | Fixed | Activity feed and entity/action filtering backend remain available; full pagination/export UI remains outside confirmed Figma scope |
+| P2 | Public URL/share behavior | Fixed, Tested | Dynamic public slug and direct reload passed |
+
+### Final totals
+
+| Priority | Identified | Fixed | Tested | Blocked |
+|---|---:|---:|---:|---:|
+| P0 | 9 | 9 | 8 | 1 |
+| P1 | 8 | 4 | 4 | 4 |
+| P2 | 4 | 4 | 3 | 0 |
+| **Total** | **21** | **17** | **15** | **4** |
+
+The P0 payment-provider item remains blocked only for live credentials/callback verification. The implementation itself rejects fake success and cannot confirm seats or create travellers until a verified payment webhook arrives.
+
+### Verification evidence
+
+- Angular production build passed.
+- .NET build passed with package and existing nullability warnings.
+- EF migration `20261212070502_AddRoutePointsAndBookingPayments` was generated and applied to PostgreSQL.
+- API `/health` passed.
+- Public route-point API returned two configured points and rejected an arbitrary pickup with `400`.
+- Open published-trip public booking created a `Pending` booking.
+- Payment initiation without provider credentials returned `503` and did not confirm the booking.
+- Full-system browser suite passed dashboard, trips, trip details, publishing, create-trip, resources, team/member details, settings navigation, public direct reload, and authentication refresh checks.

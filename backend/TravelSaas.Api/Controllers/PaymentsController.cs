@@ -71,6 +71,7 @@ public class PaymentsController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = "AgencyWrite")]
     public async Task<ActionResult<PaymentDto>> CreatePayment([FromBody] CreatePaymentRequest request)
     {
         var tenantId = _tenantService.GetCurrentTenantId();

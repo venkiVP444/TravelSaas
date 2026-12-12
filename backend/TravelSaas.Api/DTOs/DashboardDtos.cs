@@ -10,7 +10,12 @@ public record DashboardStatsDto(
     List<RecentActivityDto> RecentActivities,
     int ActiveTrips = 0,
     int PendingBookingRequests = 0,
-    decimal OutstandingTravellerBalances = 0
+    decimal OutstandingTravellerBalances = 0,
+    decimal EstimatedRevenue = 0,
+    decimal ConfirmedBookingValue = 0,
+    decimal ActualCollected = 0,
+    decimal ActualExpenses = 0,
+    decimal ActualProfit = 0
 );
 
 public record RecentActivityDto(

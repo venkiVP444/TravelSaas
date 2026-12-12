@@ -135,6 +135,7 @@ public class MembersController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = "AgencyWrite")]
     public async Task<ActionResult<MemberDto>> CreateMember([FromBody] CreateMemberRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.FullName))
@@ -210,6 +211,7 @@ public class MembersController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Authorize(Policy = "AgencyWrite")]
     public async Task<ActionResult> UpdateMember(Guid id, [FromBody] CreateMemberRequest request)
     {
         var member = await _context.Members.FirstOrDefaultAsync(m => m.Id == id);
@@ -253,6 +255,7 @@ public class MembersController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Policy = "AgencyWrite")]
     public async Task<ActionResult> DeleteMember(Guid id)
     {
         var member = await _context.Members.FirstOrDefaultAsync(m => m.Id == id);

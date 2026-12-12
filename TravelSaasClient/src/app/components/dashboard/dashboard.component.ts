@@ -106,6 +106,24 @@ import { DashboardStats } from '../../models/models';
           <span class="stat-arrow">→</span>
         </div>
 
+        <div class="stat-box" routerLink="/payments">
+          <div class="stat-number" style="font-size: 1.5rem;">₹{{ (stats()?.actualCollected ?? 0) | number:'1.0-0' }}</div>
+          <div class="stat-desc">
+            <strong>Actual Collected Revenue</strong>
+            <span>Successful payment records only</span>
+          </div>
+          <span class="stat-arrow">→</span>
+        </div>
+
+        <div class="stat-box" routerLink="/payments">
+          <div class="stat-number" style="font-size: 1.5rem;">₹{{ (stats()?.actualExpenses ?? 0) | number:'1.0-0' }}</div>
+          <div class="stat-desc">
+            <strong>Actual Trip Expenses</strong>
+            <span>Recorded operational costs</span>
+          </div>
+          <span class="stat-arrow">→</span>
+        </div>
+
         <div class="stat-box" routerLink="/resources">
           <div class="stat-number">{{ stats()?.activeResources ?? 0 }}</div>
           <div class="stat-desc">

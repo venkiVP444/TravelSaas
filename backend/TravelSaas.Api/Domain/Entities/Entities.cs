@@ -84,6 +84,21 @@ public class Trip : ITenantScoped
     public List<Payment> Payments { get; set; } = new();
     public List<BookingRequest> BookingRequests { get; set; } = new();
     public List<TripExpense> Expenses { get; set; } = new();
+    public List<TripRoutePoint> RoutePoints { get; set; } = new();
+}
+
+public class TripRoutePoint : ITenantScoped
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public Guid TripId { get; set; }
+    public RoutePointType PointType { get; set; } = RoutePointType.Pickup;
+    public string Name { get; set; } = string.Empty;
+    public string? Address { get; set; }
+    public string? PlaceId { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public int SortOrder { get; set; } = 0;
 }
 
 public class TripItineraryDay : ITenantScoped
@@ -282,6 +297,33 @@ public class BookingRequest : ITenantScoped
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ReviewedAt { get; set; }
     public List<BookingRequestPassenger> Passengers { get; set; } = new();
+    public BookingPaymentStatus PaymentStatus { get; set; } = BookingPaymentStatus.Pending;
+    public string? PaymentProvider { get; set; }
+    public string? PaymentReference { get; set; }
+    public string? PaymentIdempotencyKey { get; set; }
+    public decimal TotalAmount { get; set; }
+    public decimal PaidAmount { get; set; }
+    public DateTime? PaymentInitiatedAt { get; set; }
+    public DateTime? PaidAt { get; set; }
+}
+
+public class BookingPayment : ITenantScoped
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public Guid BookingRequestId { get; set; }
+    public Guid TripId { get; set; }
+    public string Provider { get; set; } = "None";
+    public BookingPaymentStatus Status { get; set; } = BookingPaymentStatus.Pending;
+    public decimal Amount { get; set; }
+    public string Currency { get; set; } = "INR";
+    public string IdempotencyKey { get; set; } = string.Empty;
+    public string? ExternalReference { get; set; }
+    public string? ProviderTransactionId { get; set; }
+    public string? FailureReason { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? PaidAt { get; set; }
 }
 
 public class BookingRequestPassenger : ITenantScoped

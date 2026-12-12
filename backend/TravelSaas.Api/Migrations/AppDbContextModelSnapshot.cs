@@ -61,6 +61,68 @@ namespace TravelSaas.Api.Migrations
                     b.ToTable("ActivityLogs");
                 });
 
+            modelBuilder.Entity("TravelSaas.Api.Domain.Entities.BookingPayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("BookingRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ExternalReference")
+                        .HasColumnType("text");
+
+                    b.Property<string>("FailureReason")
+                        .HasColumnType("text");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ProviderTransactionId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TripId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ExternalReference");
+
+                    b.HasIndex("TenantId", "IdempotencyKey")
+                        .IsUnique();
+
+                    b.ToTable("BookingPayments");
+                });
+
             modelBuilder.Entity("TravelSaas.Api.Domain.Entities.BookingRequest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -108,6 +170,28 @@ namespace TravelSaas.Api.Migrations
                     b.Property<string>("Notes")
                         .HasColumnType("text");
 
+                    b.Property<decimal>("PaidAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PaymentIdempotencyKey")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("PaymentInitiatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PaymentProvider")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PaymentReference")
+                        .HasColumnType("text");
+
+                    b.Property<int>("PaymentStatus")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Phone")
                         .IsRequired()
                         .HasColumnType("text");
@@ -138,6 +222,10 @@ namespace TravelSaas.Api.Migrations
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
 
                     b.Property<Guid>("TripId")
                         .HasColumnType("uuid");
@@ -1016,6 +1104,49 @@ namespace TravelSaas.Api.Migrations
                     b.ToTable("TripResourceAssignments");
                 });
 
+            modelBuilder.Entity("TravelSaas.Api.Domain.Entities.TripRoutePoint", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Address")
+                        .HasColumnType("text");
+
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PlaceId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("PointType")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TripId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TripId");
+
+                    b.HasIndex("TenantId", "TripId", "PointType", "SortOrder");
+
+                    b.ToTable("TripRoutePoints");
+                });
+
             modelBuilder.Entity("TravelSaas.Api.Domain.Entities.TripTeamAssignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1196,6 +1327,15 @@ namespace TravelSaas.Api.Migrations
                     b.Navigation("Resource");
                 });
 
+            modelBuilder.Entity("TravelSaas.Api.Domain.Entities.TripRoutePoint", b =>
+                {
+                    b.HasOne("TravelSaas.Api.Domain.Entities.Trip", null)
+                        .WithMany("RoutePoints")
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TravelSaas.Api.Domain.Entities.TripTeamAssignment", b =>
                 {
                     b.HasOne("TravelSaas.Api.Domain.Entities.Member", "Member")
@@ -1241,6 +1381,8 @@ namespace TravelSaas.Api.Migrations
                     b.Navigation("Payments");
 
                     b.Navigation("ResourceAssignments");
+
+                    b.Navigation("RoutePoints");
 
                     b.Navigation("Schedules");
 

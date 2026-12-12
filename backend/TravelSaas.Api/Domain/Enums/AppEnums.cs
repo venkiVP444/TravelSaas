@@ -66,3 +66,22 @@ public enum BookingRequestStatus
     Cancelled
 }
 
+public enum BookingPaymentStatus
+{
+    Pending,
+    PaymentInitiated,
+    PaymentSuccessful,
+    PaymentFailed,
+    PaymentCancelled,
+    Confirmed,
+    RefundPending,
+    Refunded
+}
+
+public enum RoutePointType
+{
+    Pickup,
+    Drop,
+    Via
+}
+

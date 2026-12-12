@@ -93,6 +93,18 @@ export interface TripDetail {
   actualCollected?: number;
   actualExpenses?: number;
   actualProfit?: number;
+  routePoints?: TripRoutePoint[];
+}
+
+export interface TripRoutePoint {
+  id: string;
+  pointType: 'Pickup' | 'Drop' | 'Via';
+  name: string;
+  address?: string;
+  placeId?: string;
+  latitude?: number;
+  longitude?: number;
+  sortOrder: number;
 }
 
 export interface BookingRequestItem {
@@ -356,6 +368,11 @@ export interface DashboardStats {
   activeTrips?: number;
   pendingBookingRequests?: number;
   outstandingTravellerBalances?: number;
+  estimatedRevenue?: number;
+  confirmedBookingValue?: number;
+  actualCollected?: number;
+  actualExpenses?: number;
+  actualProfit?: number;
 }
 
 export interface RecentActivity {
@@ -408,6 +425,17 @@ export interface PublicTrip {
   isBookingOpen?: boolean;
   bookingCutoffReason?: string;
   isUnlimitedSeats?: boolean;
+  routePoints?: PublicRoutePoint[];
+}
+
+export interface PublicRoutePoint {
+  pointType: 'Pickup' | 'Drop' | 'Via';
+  name: string;
+  address?: string;
+  placeId?: string;
+  latitude?: number;
+  longitude?: number;
+  sortOrder: number;
 }
 
 export interface PublicItineraryItem {

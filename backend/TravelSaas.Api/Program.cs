@@ -117,7 +117,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("AgencyRead", policy =>
+        policy.RequireAuthenticatedUser()
+              .RequireRole("Owner", "Admin", "Manager", "Staff", "Viewer", "SuperAdmin", "PlatformAdmin"));
+    options.AddPolicy("AgencyWrite", policy =>
+        policy.RequireAuthenticatedUser()
+              .RequireRole("Owner", "Admin", "Manager", "Staff", "SuperAdmin", "PlatformAdmin"));
+    options.AddPolicy("AgencySettings", policy =>
+        policy.RequireAuthenticatedUser()
+              .RequireRole("Owner", "Admin", "SuperAdmin", "PlatformAdmin"));
+});
 
 // 8. CORS Configuration
 var allowedOriginsConfig = builder.Configuration["Cors:AllowedOrigins"];

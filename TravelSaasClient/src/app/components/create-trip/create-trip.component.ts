@@ -34,6 +34,17 @@ interface EditableScheduleItem {
   sortOrder: number;
 }
 
+interface EditableRoutePoint {
+  id?: string;
+  pointType: 'Pickup' | 'Drop';
+  name: string;
+  address?: string;
+  placeId?: string;
+  latitude?: number;
+  longitude?: number;
+  sortOrder: number;
+}
+
 interface ConfirmDialogState {
   open: boolean;
   title: string;
@@ -154,6 +165,23 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
                 [bias]="destination || origin"
                 placeholder="Search transit stop (e.g. Madurai, Theni)..."
               />
+            </div>
+
+            <div class="form-field">
+              <label>Configured Pickup / Drop Points</label>
+              <div *ngFor="let point of routePoints; let i = index" class="form-row" style="margin-bottom: 8px;">
+                <select [(ngModel)]="point.pointType" [name]="'routeType' + i">
+                  <option value="Pickup">Pickup</option>
+                  <option value="Drop">Drop</option>
+                </select>
+                <input [(ngModel)]="point.name" [name]="'routeName' + i" placeholder="Point name (e.g. Central Bus Stand)" />
+                <input [(ngModel)]="point.address" [name]="'routeAddress' + i" placeholder="Address or landmark (optional)" />
+                <button type="button" class="btn btn-outline-secondary btn-sm" (click)="removeRoutePoint(i)">Remove</button>
+              </div>
+              <button type="button" class="btn btn-outline-secondary btn-sm" (click)="addRoutePoint()">
+                + Add Pickup / Drop Point
+              </button>
+              <small class="form-help">Public booking will only offer these configured points. Leave empty if the trip does not need pickup/drop selection.</small>
             </div>
 
             <div class="form-row">
@@ -1696,6 +1724,7 @@ export class CreateTripComponent implements OnInit {
   foodInfo = '';
   pickupDrop = '';
   description = '';
+  routePoints: EditableRoutePoint[] = [];
 
   locationSuggestions: string[] = [
     'Tirunelveli', 'Kochi', 'Munnar', 'Ooty', 'Kodaikanal',
@@ -1838,6 +1867,16 @@ export class CreateTripComponent implements OnInit {
           this.childSpends = trip.childSpends;
           this.childMargin = trip.childMargin;
           this.childPrice = trip.childPrice;
+          this.routePoints = (trip as any).routePoints?.map((point: any) => ({
+            id: point.id,
+            pointType: point.pointType,
+            name: point.name,
+            address: point.address || '',
+            placeId: point.placeId || '',
+            latitude: point.latitude,
+            longitude: point.longitude,
+            sortOrder: point.sortOrder
+          })) || [];
 
           if (trip.customFieldsJson) {
             try {
@@ -2413,6 +2452,22 @@ export class CreateTripComponent implements OnInit {
     }
   }
 
+  addRoutePoint() {
+    this.routePoints = [
+      ...this.routePoints,
+      {
+        pointType: 'Pickup',
+        name: '',
+        address: '',
+        sortOrder: this.routePoints.length
+      }
+    ];
+  }
+
+  removeRoutePoint(index: number) {
+    this.routePoints = this.routePoints.filter((_, i) => i !== index);
+  }
+
   // =========================================================================
   // Preview, Publish Validation & Publish Success (Phases 3, 4, 5)
   // =========================================================================
@@ -2554,7 +2609,19 @@ export class CreateTripComponent implements OnInit {
       status: finalStatus,
       customFieldsJson: JSON.stringify(this.customFieldValues),
       days: daysPayload,
-      schedules: schedulesPayload
+      schedules: schedulesPayload,
+      routePoints: this.routePoints
+        .filter(point => point.name.trim())
+        .map((point, index) => ({
+          id: point.id,
+          pointType: point.pointType,
+          name: point.name.trim(),
+          address: point.address?.trim() || null,
+          placeId: point.placeId?.trim() || null,
+          latitude: point.latitude ?? null,
+          longitude: point.longitude ?? null,
+          sortOrder: index
+        }))
     };
 
     if (fromPreview) {

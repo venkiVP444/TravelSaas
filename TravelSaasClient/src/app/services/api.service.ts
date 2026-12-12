@@ -222,6 +222,11 @@ export class ApiService {
       .pipe(catchError(this.handleError));
   }
 
+  updateTripExpense(tripId: string, expenseId: string, payload: any): Observable<any> {
+    return this.http.put(`${this.baseUrl}/trips/${tripId}/expenses/${expenseId}`, payload, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
   deleteTripExpense(tripId: string, expenseId: string): Observable<any> {
     return this.http.delete(`${this.baseUrl}/trips/${tripId}/expenses/${expenseId}`, { headers: this.getHeaders() })
       .pipe(catchError(this.handleError));
@@ -239,6 +244,11 @@ export class ApiService {
 
   submitPublicBooking(slug: string, payload: any): Observable<any> {
     return this.http.post(`${this.baseUrl}/public/trips/${slug}/book`, payload)
+      .pipe(catchError(this.handleError));
+  }
+
+  initiatePublicPayment(slug: string, payload: { bookingId: string; idempotencyKey?: string }): Observable<any> {
+    return this.http.post(`${this.baseUrl}/public/trips/${slug}/payment/initiate`, payload)
       .pipe(catchError(this.handleError));
   }
 

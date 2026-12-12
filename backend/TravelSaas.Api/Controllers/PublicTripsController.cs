@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TravelSaas.Api.Data;
 using TravelSaas.Api.DTOs;
+using TravelSaas.Api.Domain.Entities;
+using TravelSaas.Api.Domain.Enums;
 
 namespace TravelSaas.Api.Controllers;
 
@@ -12,10 +14,14 @@ namespace TravelSaas.Api.Controllers;
 public class PublicTripsController : ControllerBase
 {
     private readonly AppDbContext _context;
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IConfiguration _configuration;
 
-    public PublicTripsController(AppDbContext context)
+    public PublicTripsController(AppDbContext context, IHttpClientFactory httpClientFactory, IConfiguration configuration)
     {
         _context = context;
+        _httpClientFactory = httpClientFactory;
+        _configuration = configuration;
     }
 
     [HttpGet("{slug}")]
@@ -24,6 +30,7 @@ public class PublicTripsController : ControllerBase
         // Public queries bypass tenant filter to find trip by unique slug across published trips
         var trip = await _context.Trips.IgnoreQueryFilters()
             .Include(t => t.Schedules)
+            .Include(t => t.RoutePoints)
             .FirstOrDefaultAsync(t => t.PublicSlug == slug && t.IsPublished);
 
         if (trip == null)
@@ -42,6 +49,19 @@ public class PublicTripsController : ControllerBase
 
         var availableSeats = trip.IsUnlimitedSeats ? 999999 : Math.Max(0, trip.TotalSeats - trip.BookedSeats);
         var (isBookingOpen, cutoffReason) = EvaluateBookingWindow(trip, availableSeats);
+        var routePoints = trip.RoutePoints
+            .OrderBy(p => p.SortOrder)
+            .ThenBy(p => p.Name)
+            .Select(p => new PublicRoutePointDto(
+                p.PointType.ToString(),
+                p.Name,
+                p.Address,
+                p.PlaceId,
+                p.Latitude,
+                p.Longitude,
+                p.SortOrder
+            ))
+            .ToList();
 
         // Security: NEVER return internal financial margins, expenses, profit, internal team members, or private customer records!
         var publicDto = new PublicTripDto(
@@ -69,7 +89,8 @@ public class PublicTripsController : ControllerBase
             trip.Status.ToString(),
             isBookingOpen,
             cutoffReason,
-            trip.IsUnlimitedSeats
+            trip.IsUnlimitedSeats,
+            routePoints
         );
 
         return Ok(publicDto);
@@ -135,6 +156,7 @@ public class PublicTripsController : ControllerBase
         }
 
         var trip = await _context.Trips.IgnoreQueryFilters()
+            .Include(t => t.RoutePoints)
             .FirstOrDefaultAsync(t => t.PublicSlug == slug && t.IsPublished);
 
         if (trip == null)
@@ -154,8 +176,63 @@ public class PublicTripsController : ControllerBase
             return BadRequest(new { message = $"Only {availableSeats} seat(s) remaining. Cannot request {totalRequested} seats." });
         }
 
+        var pickupPoints = trip.RoutePoints.Where(p => p.PointType == Domain.Enums.RoutePointType.Pickup).ToList();
+        var dropPoints = trip.RoutePoints.Where(p => p.PointType == Domain.Enums.RoutePointType.Drop).ToList();
+
+        if (pickupPoints.Any() && !string.IsNullOrWhiteSpace(request.PickupPlaceId ?? request.PickupPlaceName))
+        {
+            var selectedPickup = request.PickupPlaceId?.Trim();
+            var selectedPickupName = request.PickupPlaceName?.Trim();
+            var validPickup = pickupPoints.Any(p =>
+                (!string.IsNullOrWhiteSpace(selectedPickup) && p.PlaceId == selectedPickup) ||
+                (!string.IsNullOrWhiteSpace(selectedPickupName) && p.Name.Equals(selectedPickupName, StringComparison.OrdinalIgnoreCase)));
+            if (!validPickup)
+            {
+                return BadRequest(new { message = "The selected pickup location is not configured for this trip." });
+            }
+        }
+
+        if (pickupPoints.Any() && string.IsNullOrWhiteSpace(request.PickupPlaceId ?? request.PickupPlaceName))
+        {
+            return BadRequest(new { message = "Please select a valid pickup location for this trip." });
+        }
+
+        if (dropPoints.Any() && !string.IsNullOrWhiteSpace(request.DropPlaceId ?? request.DropPlaceName))
+        {
+            var selectedDrop = request.DropPlaceId?.Trim();
+            var selectedDropName = request.DropPlaceName?.Trim();
+            var validDrop = dropPoints.Any(p =>
+                (!string.IsNullOrWhiteSpace(selectedDrop) && p.PlaceId == selectedDrop) ||
+                (!string.IsNullOrWhiteSpace(selectedDropName) && p.Name.Equals(selectedDropName, StringComparison.OrdinalIgnoreCase)));
+            if (!validDrop)
+            {
+                return BadRequest(new { message = "The selected drop location is not configured for this trip." });
+            }
+        }
+
+        if (dropPoints.Any() && string.IsNullOrWhiteSpace(request.DropPlaceId ?? request.DropPlaceName))
+        {
+            return BadRequest(new { message = "Please select a valid drop location for this trip." });
+        }
+
         var vegCount = passengerEntities.Any() ? passengerEntities.Count(p => p.FoodPreference == "Veg") : (request.FoodPreference == "Veg" ? totalRequested : 0);
         var nonVegCount = passengerEntities.Any() ? passengerEntities.Count(p => p.FoodPreference != "Veg") : (request.FoodPreference != "Veg" ? totalRequested : 0);
+
+        var idempotencyKey = string.IsNullOrWhiteSpace(request.IdempotencyKey)
+            ? Guid.NewGuid().ToString("N")
+            : request.IdempotencyKey.Trim();
+
+        var existingBooking = await _context.BookingRequests
+            .IgnoreQueryFilters()
+            .Include(b => b.Passengers)
+            .FirstOrDefaultAsync(b =>
+                b.TenantId == trip.TenantId &&
+                b.TripId == trip.Id &&
+                b.PaymentIdempotencyKey == idempotencyKey);
+        if (existingBooking != null)
+        {
+            return await BuildBookingResponse(existingBooking, vegCount, nonVegCount);
+        }
 
         var booking = new Domain.Entities.BookingRequest
         {
@@ -180,9 +257,14 @@ public class PublicTripsController : ControllerBase
             DropLng = request.DropLng,
             FoodPreference = vegCount > 0 && nonVegCount > 0 ? $"Mixed ({vegCount} Veg / {nonVegCount} Non-Veg)" : (vegCount > 0 ? "Veg" : "Non-Veg"),
             Notes = request.Notes?.Trim(),
-            Status = Domain.Enums.BookingRequestStatus.Confirmed,
+            Status = Domain.Enums.BookingRequestStatus.Pending,
+            PaymentStatus = Domain.Enums.BookingPaymentStatus.Pending,
+            PaymentIdempotencyKey = idempotencyKey,
+            TotalAmount = passengerEntities.Count > 0
+                ? passengerEntities.Sum(p => p.PricingTier == "Child" ? trip.ChildPrice : trip.AdultPrice)
+                : (adultCount * trip.AdultPrice) + (childCount * trip.ChildPrice),
             CreatedAt = DateTime.UtcNow,
-            ReviewedAt = DateTime.UtcNow
+            ReviewedAt = null
         };
 
         foreach (var pe in passengerEntities)
@@ -193,88 +275,16 @@ public class PublicTripsController : ControllerBase
         }
 
         _context.BookingRequests.Add(booking);
-
-        var pickupDisplay = booking.PickupAddress ?? booking.PickupPlaceName ?? booking.PickupLocation;
-        var dropDisplay = booking.DropAddress ?? booking.DropPlaceName ?? booking.DropLocation;
-
-        if (passengerEntities.Any())
-        {
-            for (int i = 0; i < passengerEntities.Count; i++)
-            {
-                var p = passengerEntities[i];
-                var age = Math.Max(0, DateTime.UtcNow.Year - p.DateOfBirth.Year - (DateTime.UtcNow.DayOfYear < p.DateOfBirth.DayOfYear ? 1 : 0));
-                var tier = string.IsNullOrWhiteSpace(p.PricingTier) ? (age < 12 ? "Child" : "Adult") : p.PricingTier;
-                var price = tier == "Child" ? trip.ChildPrice : trip.AdultPrice;
-
-                _context.TripMembers.Add(new Domain.Entities.TripMember
-                {
-                    TenantId = trip.TenantId,
-                    TripId = trip.Id,
-                    BookingRequestId = booking.Id,
-                    TravellerName = p.FullName,
-                    DateOfBirth = p.DateOfBirth,
-                    Age = age,
-                    Gender = "Unspecified",
-                    AgeGender = $"{age} / Unspecified",
-                    Contact = booking.Phone,
-                    Type = i == 0 ? "Main" : "Sub",
-                    PickupLocation = pickupDisplay,
-                    DropLocation = dropDisplay,
-                    PricingTier = tier,
-                    BookingStatus = "Confirmed",
-                    PaymentStatus = Domain.Enums.PaymentStatus.Pending,
-                    TotalAmount = price,
-                    PaidAmount = 0,
-                    BalanceAmount = price,
-                    FoodInfo = p.FoodPreference
-                });
-            }
-        }
-        else
-        {
-            for (int i = 0; i < totalRequested; i++)
-            {
-                var isChild = i >= adultCount;
-                var tier = isChild ? "Child" : "Adult";
-                var price = isChild ? trip.ChildPrice : trip.AdultPrice;
-                var age = isChild ? 8 : 28;
-
-                _context.TripMembers.Add(new Domain.Entities.TripMember
-                {
-                    TenantId = trip.TenantId,
-                    TripId = trip.Id,
-                    BookingRequestId = booking.Id,
-                    TravellerName = i == 0 ? booking.CustomerName : $"{booking.CustomerName} (Guest {i + 1})",
-                    Age = age,
-                    Gender = "Unspecified",
-                    AgeGender = $"{age} / Unspecified",
-                    Contact = booking.Phone,
-                    Type = i == 0 ? "Main" : "Sub",
-                    PickupLocation = pickupDisplay,
-                    DropLocation = dropDisplay,
-                    PricingTier = tier,
-                    BookingStatus = "Confirmed",
-                    PaymentStatus = Domain.Enums.PaymentStatus.Pending,
-                    TotalAmount = price,
-                    PaidAmount = 0,
-                    BalanceAmount = price,
-                    FoodInfo = booking.FoodPreference
-                });
-            }
-        }
-
-        trip.BookedSeats += totalRequested;
-        trip.UpdatedAt = DateTime.UtcNow;
-
-        _context.ActivityLogs.Add(new Domain.Entities.ActivityLog
+        _context.BookingPayments.Add(new BookingPayment
         {
             TenantId = trip.TenantId,
-            UserName = booking.CustomerName,
-            Action = "PublicBookingConfirmed",
-            EntityType = "Trip",
-            EntityId = trip.Id,
-            Description = $"Public booking from {booking.CustomerName} ({totalRequested} seat(s)) auto-confirmed and added to travellers for {trip.Name}",
-            Timestamp = DateTime.UtcNow
+            BookingRequestId = booking.Id,
+            TripId = trip.Id,
+            Provider = "None",
+            Status = BookingPaymentStatus.Pending,
+            Amount = booking.TotalAmount,
+            Currency = "INR",
+            IdempotencyKey = idempotencyKey
         });
 
         await _context.SaveChangesAsync();
@@ -313,7 +323,524 @@ public class PublicTripsController : ControllerBase
             booking.DropAddress,
             booking.DropLat,
             booking.DropLng,
-            paxDtos
+            paxDtos,
+            booking.PaymentStatus.ToString(),
+            booking.TotalAmount,
+            booking.PaidAmount,
+            booking.PaymentReference
+        ));
+    }
+
+    [HttpPost("{slug}/payment/initiate")]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthPolicy")]
+    [AllowAnonymous]
+    public async Task<ActionResult<InitiatePublicPaymentResponse>> InitiatePayment(
+        string slug,
+        [FromBody] InitiatePublicPaymentRequest request)
+    {
+        var trip = await _context.Trips.IgnoreQueryFilters()
+            .Include(t => t.RoutePoints)
+            .FirstOrDefaultAsync(t => t.PublicSlug == slug && t.IsPublished);
+        if (trip == null)
+        {
+            return NotFound(new { message = "This trip is not publicly available." });
+        }
+
+        var booking = await _context.BookingRequests.IgnoreQueryFilters()
+            .Include(b => b.Passengers)
+            .FirstOrDefaultAsync(b =>
+                b.Id == request.BookingId &&
+                b.TripId == trip.Id &&
+                b.TenantId == trip.TenantId);
+        if (booking == null)
+        {
+            return NotFound(new { message = "Booking not found." });
+        }
+        if (booking.Status == BookingRequestStatus.Confirmed)
+        {
+            return Ok(new InitiatePublicPaymentResponse(
+                booking.Id, Guid.Empty, "Confirmed", booking.PaymentProvider ?? "None",
+                null, booking.PaymentReference, booking.PaidAmount, "INR",
+                "This booking is already confirmed."));
+        }
+
+        var payment = await _context.BookingPayments.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(p =>
+                p.BookingRequestId == booking.Id &&
+                p.TenantId == trip.TenantId);
+        if (payment == null)
+        {
+            return NotFound(new { message = "Payment record not found." });
+        }
+
+        var provider = (_configuration["Payments:Provider"] ?? "None").Trim();
+        if (provider.Equals("None", StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(_configuration["Payments:Razorpay:KeyId"]) ||
+            string.IsNullOrWhiteSpace(_configuration["Payments:Razorpay:KeySecret"]))
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new InitiatePublicPaymentResponse(
+                    booking.Id, payment.Id, "Blocked", "None", null, null,
+                    booking.TotalAmount, "INR",
+                    "Online payment provider is not configured. The booking will remain unconfirmed until a verified payment is received."));
+        }
+
+        if (!provider.Equals("Razorpay", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new InitiatePublicPaymentResponse(
+                booking.Id, payment.Id, "Blocked", provider, null, null,
+                booking.TotalAmount, "INR",
+                $"Payment provider '{provider}' is not implemented in this deployment."));
+        }
+
+        var keyId = _configuration["Payments:Razorpay:KeyId"]!;
+        var keySecret = _configuration["Payments:Razorpay:KeySecret"]!;
+        var amountPaise = decimal.ToInt64(decimal.Round(booking.TotalAmount * 100, MidpointRounding.AwayFromZero));
+        var client = _httpClientFactory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue(
+                "Basic",
+                Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{keyId}:{keySecret}")));
+
+        var payload = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            amount = amountPaise,
+            currency = "INR",
+            receipt = $"v4j-{booking.Id:N}",
+            notes = new
+            {
+                bookingId = booking.Id.ToString(),
+                tripId = trip.Id.ToString(),
+                idempotencyKey = booking.PaymentIdempotencyKey
+            }
+        });
+
+        using var response = await client.PostAsync(
+            "https://api.razorpay.com/v1/orders",
+            new StringContent(payload, System.Text.Encoding.UTF8, "application/json"));
+        var responseBody = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode)
+        {
+            booking.PaymentStatus = BookingPaymentStatus.PaymentFailed;
+            payment.Status = BookingPaymentStatus.PaymentFailed;
+            payment.FailureReason = "Payment provider order creation failed.";
+            payment.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+            return StatusCode(StatusCodes.Status502BadGateway,
+                new InitiatePublicPaymentResponse(
+                    booking.Id, payment.Id, "PaymentFailed", "Razorpay", null, null,
+                    booking.TotalAmount, "INR",
+                    "Payment provider could not create an order. Please try again."));
+        }
+
+        using var document = System.Text.Json.JsonDocument.Parse(responseBody);
+        var root = document.RootElement;
+        var externalReference = root.TryGetProperty("id", out var idElement)
+            ? idElement.GetString()
+            : null;
+        var checkoutUrl = externalReference == null
+            ? null
+            : $"https://api.razorpay.com/v1/payments?order_id={Uri.EscapeDataString(externalReference)}";
+
+        booking.PaymentStatus = BookingPaymentStatus.PaymentInitiated;
+        booking.PaymentProvider = "Razorpay";
+        booking.PaymentReference = externalReference;
+        booking.PaymentInitiatedAt = DateTime.UtcNow;
+        payment.Provider = "Razorpay";
+        payment.Status = BookingPaymentStatus.PaymentInitiated;
+        payment.ExternalReference = externalReference;
+        payment.UpdatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync();
+
+        return Ok(new InitiatePublicPaymentResponse(
+            booking.Id,
+            payment.Id,
+            "PaymentInitiated",
+            "Razorpay",
+            checkoutUrl,
+            externalReference,
+            booking.TotalAmount,
+            "INR",
+            null));
+    }
+
+    [HttpPost("/api/public/payments/{provider}/callback")]
+    [AllowAnonymous]
+    public async Task<IActionResult> PaymentCallback(string provider)
+    {
+        if (!provider.Equals("Razorpay", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { message = "Unsupported payment provider." });
+        }
+
+        var webhookSecret = _configuration["Payments:Razorpay:WebhookSecret"];
+        var signature = Request.Headers["X-Razorpay-Signature"].ToString();
+        if (string.IsNullOrWhiteSpace(webhookSecret) || string.IsNullOrWhiteSpace(signature))
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new { message = "Payment webhook verification is not configured." });
+        }
+
+        Request.EnableBuffering();
+        using var reader = new StreamReader(Request.Body, leaveOpen: true);
+        var rawBody = await reader.ReadToEndAsync();
+        Request.Body.Position = 0;
+
+        using var hmac = new System.Security.Cryptography.HMACSHA256(
+            System.Text.Encoding.UTF8.GetBytes(webhookSecret));
+        var computed = Convert.ToHexString(hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(rawBody))).ToLowerInvariant();
+        if (!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                System.Text.Encoding.UTF8.GetBytes(computed),
+                System.Text.Encoding.UTF8.GetBytes(signature.ToLowerInvariant())))
+        {
+            return Unauthorized(new { message = "Invalid payment webhook signature." });
+        }
+
+        using var document = System.Text.Json.JsonDocument.Parse(rawBody);
+        var root = document.RootElement;
+        if (!root.TryGetProperty("event", out var eventElement))
+        {
+            return Ok(new { message = "Webhook acknowledged; event does not confirm payment." });
+        }
+
+        var eventName = eventElement.GetString();
+        if (eventName == "payment.failed" ||
+            eventName == "payment.cancelled" ||
+            eventName == "refund.processed")
+        {
+            var rootEntity = root
+                .GetProperty("payload")
+                .GetProperty(eventName == "refund.processed" ? "refund" : "payment")
+                .GetProperty("entity");
+            var lifecycleOrderId = rootEntity.TryGetProperty("order_id", out var orderElement)
+                ? orderElement.GetString()
+                : null;
+            var externalId = rootEntity.TryGetProperty("id", out var externalElement)
+                ? externalElement.GetString()
+                : null;
+            var lifecyclePayment = await _context.BookingPayments.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(p =>
+                    p.ExternalReference == lifecycleOrderId ||
+                    p.ProviderTransactionId == externalId);
+            if (lifecyclePayment != null)
+            {
+                var booking = await _context.BookingRequests.IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(b => b.Id == lifecyclePayment.BookingRequestId);
+                if (eventName == "payment.failed")
+                {
+                    lifecyclePayment.Status = BookingPaymentStatus.PaymentFailed;
+                    booking!.PaymentStatus = BookingPaymentStatus.PaymentFailed;
+                }
+                else if (eventName == "payment.cancelled")
+                {
+                    lifecyclePayment.Status = BookingPaymentStatus.PaymentCancelled;
+                    booking!.PaymentStatus = BookingPaymentStatus.PaymentCancelled;
+                }
+                else
+                {
+                    lifecyclePayment.Status = BookingPaymentStatus.Refunded;
+                    booking!.PaymentStatus = BookingPaymentStatus.Refunded;
+                }
+                lifecyclePayment.UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+            }
+            return Ok(new { message = "Payment lifecycle event recorded." });
+        }
+
+        if (eventName != "payment.captured")
+        {
+            return Ok(new { message = "Webhook acknowledged; event does not confirm payment." });
+        }
+
+        var orderId = root
+            .GetProperty("payload")
+            .GetProperty("payment")
+            .GetProperty("entity")
+            .GetProperty("order_id")
+            .GetString();
+        var transactionId = root
+            .GetProperty("payload")
+            .GetProperty("payment")
+            .GetProperty("entity")
+            .GetProperty("id")
+            .GetString();
+        var amountMinor = root
+            .GetProperty("payload")
+            .GetProperty("payment")
+            .GetProperty("entity")
+            .GetProperty("amount")
+            .GetInt64();
+
+        if (string.IsNullOrWhiteSpace(orderId))
+        {
+            return BadRequest(new { message = "Webhook did not contain a payment order reference." });
+        }
+
+        var payment = await _context.BookingPayments.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(p => p.ExternalReference == orderId);
+        if (payment == null)
+        {
+            return NotFound(new { message = "Payment order is not associated with a booking." });
+        }
+
+        await ConfirmVerifiedBookingPayment(payment, transactionId, amountMinor);
+        return Ok(new { message = "Payment verified and booking confirmation processed." });
+    }
+
+    private async Task ConfirmVerifiedBookingPayment(
+        BookingPayment payment,
+        string? providerTransactionId,
+        long amountMinor)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.Serializable);
+
+        var currentPayment = await _context.BookingPayments.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(p => p.Id == payment.Id);
+        if (currentPayment == null)
+        {
+            await transaction.RollbackAsync();
+            return;
+        }
+
+        var booking = await _context.BookingRequests.IgnoreQueryFilters()
+            .Include(b => b.Passengers)
+            .FirstOrDefaultAsync(b => b.Id == currentPayment.BookingRequestId);
+        var trip = await _context.Trips.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(t => t.Id == currentPayment.TripId);
+        if (booking == null || trip == null)
+        {
+            await transaction.RollbackAsync();
+            return;
+        }
+
+        if (booking.Status == BookingRequestStatus.Confirmed &&
+            currentPayment.Status == BookingPaymentStatus.Confirmed)
+        {
+            await transaction.CommitAsync();
+            return;
+        }
+
+        var expectedMinor = decimal.ToInt64(decimal.Round(booking.TotalAmount * 100, MidpointRounding.AwayFromZero));
+        if (amountMinor != expectedMinor)
+        {
+            currentPayment.Status = BookingPaymentStatus.PaymentFailed;
+            currentPayment.FailureReason = "Verified payment amount did not match the booking amount.";
+            currentPayment.UpdatedAt = DateTime.UtcNow;
+            booking.PaymentStatus = BookingPaymentStatus.PaymentFailed;
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return;
+        }
+
+        if (!trip.IsUnlimitedSeats)
+        {
+            var seatsNeeded = booking.Passengers.Any()
+                ? booking.Passengers.Count
+                : booking.AdultCount + booking.ChildCount;
+            var available = Math.Max(0, trip.TotalSeats - trip.BookedSeats);
+            if (seatsNeeded > available)
+            {
+                currentPayment.Status = BookingPaymentStatus.PaymentFailed;
+                currentPayment.FailureReason = "Payment succeeded but no seats remained.";
+                currentPayment.UpdatedAt = DateTime.UtcNow;
+                booking.PaymentStatus = BookingPaymentStatus.PaymentFailed;
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+                return;
+            }
+
+            trip.BookedSeats += seatsNeeded;
+        }
+
+        var pickupDisplay = booking.PickupAddress ?? booking.PickupPlaceName ?? booking.PickupLocation;
+        var dropDisplay = booking.DropAddress ?? booking.DropPlaceName ?? booking.DropLocation;
+        var seatsNeededForTravellers = booking.Passengers.Any()
+            ? booking.Passengers.Count
+            : booking.AdultCount + booking.ChildCount;
+
+        if (booking.Passengers.Any())
+        {
+            for (var i = 0; i < booking.Passengers.Count; i++)
+            {
+                var passenger = booking.Passengers[i];
+                var age = Math.Max(0, DateTime.UtcNow.Year - passenger.DateOfBirth.Year -
+                    (DateTime.UtcNow.DayOfYear < passenger.DateOfBirth.DayOfYear ? 1 : 0));
+                var price = passenger.PricingTier == "Child" ? trip.ChildPrice : trip.AdultPrice;
+                _context.TripMembers.Add(new TripMember
+                {
+                    TenantId = trip.TenantId,
+                    TripId = trip.Id,
+                    BookingRequestId = booking.Id,
+                    TravellerName = passenger.FullName,
+                    DateOfBirth = passenger.DateOfBirth,
+                    Age = age,
+                    Gender = "Unspecified",
+                    AgeGender = $"{age} / Unspecified",
+                    Contact = booking.Phone,
+                    Type = i == 0 ? "Main" : "Sub",
+                    PickupLocation = pickupDisplay,
+                    DropLocation = dropDisplay,
+                    PricingTier = passenger.PricingTier,
+                    BookingStatus = "Confirmed",
+                    PaymentStatus = PaymentStatus.Paid,
+                    TotalAmount = price,
+                    PaidAmount = price,
+                    BalanceAmount = 0,
+                    FoodInfo = passenger.FoodPreference
+                });
+            }
+        }
+        else
+        {
+            for (var i = 0; i < booking.AdultCount; i++)
+            {
+                _context.TripMembers.Add(new TripMember
+                {
+                    TenantId = trip.TenantId,
+                    TripId = trip.Id,
+                    BookingRequestId = booking.Id,
+                    TravellerName = i == 0 ? booking.CustomerName : $"{booking.CustomerName} (Adult {i + 1})",
+                    Age = 30,
+                    Gender = "Unspecified",
+                    AgeGender = "30 / Unspecified",
+                    Contact = booking.Phone,
+                    Type = i == 0 ? "Main" : "Sub",
+                    PickupLocation = pickupDisplay,
+                    DropLocation = dropDisplay,
+                    PricingTier = "Adult",
+                    BookingStatus = "Confirmed",
+                    PaymentStatus = PaymentStatus.Paid,
+                    TotalAmount = trip.AdultPrice,
+                    PaidAmount = trip.AdultPrice,
+                    BalanceAmount = 0,
+                    FoodInfo = booking.FoodPreference
+                });
+            }
+            for (var i = 0; i < booking.ChildCount; i++)
+            {
+                _context.TripMembers.Add(new TripMember
+                {
+                    TenantId = trip.TenantId,
+                    TripId = trip.Id,
+                    BookingRequestId = booking.Id,
+                    TravellerName = $"{booking.CustomerName} (Child {i + 1})",
+                    Age = 10,
+                    Gender = "Unspecified",
+                    AgeGender = "10 / Unspecified",
+                    Contact = booking.Phone,
+                    Type = "Sub",
+                    PickupLocation = pickupDisplay,
+                    DropLocation = dropDisplay,
+                    PricingTier = "Child",
+                    BookingStatus = "Confirmed",
+                    PaymentStatus = PaymentStatus.Paid,
+                    TotalAmount = trip.ChildPrice,
+                    PaidAmount = trip.ChildPrice,
+                    BalanceAmount = 0,
+                    FoodInfo = booking.FoodPreference
+                });
+            }
+        }
+
+        var paymentRecordExists = await _context.Payments.IgnoreQueryFilters()
+            .AnyAsync(p => p.TripId == trip.Id && p.TravellerName == booking.CustomerName &&
+                           p.ReceiptNumber == $"BOOK-{booking.Id:N}");
+        if (!paymentRecordExists)
+        {
+            _context.Payments.Add(new Payment
+            {
+                TenantId = trip.TenantId,
+                TripId = trip.Id,
+                TripCode = trip.TripCode,
+                TripName = trip.Name,
+                PaymentType = "TravellerPayment",
+                TravellerName = booking.CustomerName,
+                Amount = booking.TotalAmount,
+                Balance = 0,
+                PaymentMode = PaymentMode.Online,
+                Status = PaymentStatus.Paid,
+                PaymentDate = DateTime.UtcNow,
+                ReceiptNumber = $"BOOK-{booking.Id:N}",
+                Notes = $"Verified {currentPayment.Provider} payment {providerTransactionId ?? currentPayment.ExternalReference}"
+            });
+        }
+
+        booking.Status = BookingRequestStatus.Confirmed;
+        booking.PaymentStatus = BookingPaymentStatus.Confirmed;
+        booking.PaymentProvider = currentPayment.Provider;
+        booking.PaymentReference = providerTransactionId ?? currentPayment.ExternalReference;
+        booking.PaidAmount = booking.TotalAmount;
+        booking.PaidAt = DateTime.UtcNow;
+        booking.ReviewedAt = DateTime.UtcNow;
+        currentPayment.Status = BookingPaymentStatus.Confirmed;
+        currentPayment.ProviderTransactionId = providerTransactionId;
+        currentPayment.PaidAt = DateTime.UtcNow;
+        currentPayment.UpdatedAt = DateTime.UtcNow;
+        trip.UpdatedAt = DateTime.UtcNow;
+
+        _context.ActivityLogs.Add(new ActivityLog
+        {
+            TenantId = trip.TenantId,
+            UserName = booking.CustomerName,
+            Action = "PaymentConfirmed",
+            EntityType = "Trip",
+            EntityId = trip.Id,
+            Description = $"Verified payment confirmed booking for {booking.CustomerName} ({seatsNeededForTravellers} seat(s))",
+            Timestamp = DateTime.UtcNow
+        });
+
+        await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
+    }
+
+    private async Task<ActionResult<BookingRequestDto>> BuildBookingResponse(
+        BookingRequest booking,
+        int? vegCount = null,
+        int? nonVegCount = null)
+    {
+        var passengers = booking.Passengers ?? new List<BookingRequestPassenger>();
+        var veg = vegCount ?? passengers.Count(p => p.FoodPreference == "Veg");
+        var nonVeg = nonVegCount ?? passengers.Count(p => p.FoodPreference != "Veg");
+        var paxDtos = passengers.Select(p =>
+        {
+            var age = Math.Max(0, DateTime.UtcNow.Year - p.DateOfBirth.Year - (DateTime.UtcNow.DayOfYear < p.DateOfBirth.DayOfYear ? 1 : 0));
+            return new BookingPassengerDto(p.Id, p.FullName, p.DateOfBirth, p.FoodPreference, p.PricingTier, age);
+        }).ToList();
+
+        return Ok(new BookingRequestDto(
+            booking.Id,
+            booking.TripId,
+            booking.CustomerName,
+            booking.Phone,
+            booking.Email,
+            booking.AdultCount,
+            booking.ChildCount,
+            booking.AdultCount + booking.ChildCount,
+            booking.PickupLocation,
+            booking.FoodPreference,
+            booking.Notes,
+            booking.Status.ToString(),
+            booking.CreatedAt,
+            booking.ReviewedAt,
+            veg,
+            nonVeg,
+            booking.PickupPlaceId,
+            booking.PickupPlaceName,
+            booking.PickupAddress,
+            booking.PickupLat,
+            booking.PickupLng,
+            booking.DropLocation,
+            booking.DropPlaceId,
+            booking.DropPlaceName,
+            booking.DropAddress,
+            booking.DropLat,
+            booking.DropLng,
+            paxDtos,
+            booking.PaymentStatus.ToString(),
+            booking.TotalAmount,
+            booking.PaidAmount,
+            booking.PaymentReference
         ));
     }
 

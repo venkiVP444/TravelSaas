@@ -5,7 +5,7 @@ import { ActivatedRoute, RouterModule } from '@angular/router';
 import { finalize } from 'rxjs';
 import { ApiService } from '../../services/api.service';
 import { ToastService } from '../../services/toast.service';
-import { PlaceSuggestion, PublicTrip } from '../../models/models';
+import { PlaceSuggestion, PublicRoutePoint, PublicTrip } from '../../models/models';
 import { CountryCode } from 'libphonenumber-js';
 import { COUNTRY_PHONE_OPTIONS, getCountryCallingPrefix, processPhoneInput } from '../../utils/phone.util';
 import {
@@ -368,6 +368,18 @@ export interface BookingPassengerForm {
                 <!-- Pickup Autocomplete -->
                 <div class="bm-field autocomplete-wrap" [class.has-error]="!!pickupError()">
                   <label>Pickup Location</label>
+                  <ng-container *ngIf="pickupRoutePoints().length > 0">
+                    <select
+                      name="configuredPickup"
+                      [ngModel]="selectedPickup()?.placeId || ''"
+                      (ngModelChange)="selectConfiguredRoutePoint('pickup', $event)">
+                      <option value="">Select a configured pickup point</option>
+                      <option *ngFor="let point of pickupRoutePoints()" [value]="point.placeId || point.name">
+                        {{ point.name }}{{ point.address ? ' - ' + point.address : '' }}
+                      </option>
+                    </select>
+                  </ng-container>
+                  <ng-container *ngIf="pickupRoutePoints().length === 0">
                   <div *ngIf="selectedPickup()" class="selected-place-chip">
                     <div>
                       <strong>📍 {{ selectedPickup()!.placeName }}</strong>
@@ -401,12 +413,25 @@ export interface BookingPassengerForm {
                       </button>
                     </div>
                   </ng-container>
+                  </ng-container>
                   <span class="field-error-text" *ngIf="pickupError()">{{ pickupError() }}</span>
                 </div>
 
                 <!-- Drop Autocomplete -->
                 <div class="bm-field autocomplete-wrap" [class.has-error]="!!dropError()">
                   <label>Drop Location</label>
+                  <ng-container *ngIf="dropRoutePoints().length > 0">
+                    <select
+                      name="configuredDrop"
+                      [ngModel]="selectedDrop()?.placeId || ''"
+                      (ngModelChange)="selectConfiguredRoutePoint('drop', $event)">
+                      <option value="">Select a configured drop point</option>
+                      <option *ngFor="let point of dropRoutePoints()" [value]="point.placeId || point.name">
+                        {{ point.name }}{{ point.address ? ' - ' + point.address : '' }}
+                      </option>
+                    </select>
+                  </ng-container>
+                  <ng-container *ngIf="dropRoutePoints().length === 0">
                   <div *ngIf="selectedDrop()" class="selected-place-chip">
                     <div>
                       <strong>📍 {{ selectedDrop()!.placeName }}</strong>
@@ -439,6 +464,7 @@ export interface BookingPassengerForm {
                         <small>{{ s.formattedAddress }}</small>
                       </button>
                     </div>
+                  </ng-container>
                   </ng-container>
                   <span class="field-error-text" *ngIf="dropError()">{{ dropError() }}</span>
                 </div>
@@ -1545,6 +1571,38 @@ export class PublicTripComponent implements OnInit, OnDestroy {
     }
   }
 
+  pickupRoutePoints(): PublicRoutePoint[] {
+    return (this.trip()?.routePoints || []).filter(point => point.pointType === 'Pickup');
+  }
+
+  dropRoutePoints(): PublicRoutePoint[] {
+    return (this.trip()?.routePoints || []).filter(point => point.pointType === 'Drop');
+  }
+
+  selectConfiguredRoutePoint(kind: 'pickup' | 'drop', value: string) {
+    if (!value) {
+      this.clearPlace(kind);
+      return;
+    }
+    const points = kind === 'pickup' ? this.pickupRoutePoints() : this.dropRoutePoints();
+    const point = points.find(item => (item.placeId || item.name) === value);
+    if (!point) return;
+    const suggestion: PlaceSuggestion = {
+      placeId: point.placeId || `trip-route-${point.name}`,
+      placeName: point.name,
+      formattedAddress: point.address || point.name,
+      latitude: point.latitude ?? null,
+      longitude: point.longitude ?? null
+    };
+    if (kind === 'pickup') {
+      this.pickupError.set('');
+      this.selectedPickup.set(suggestion);
+    } else {
+      this.dropError.set('');
+      this.selectedDrop.set(suggestion);
+    }
+  }
+
   clearPlace(kind: 'pickup' | 'drop') {
     if (kind === 'pickup') {
       this.selectedPickup.set(null);
@@ -1618,6 +1676,7 @@ export class PublicTripComponent implements OnInit, OnDestroy {
     const customerName = this.bookingName.trim();
     const pickup = this.selectedPickup();
     const drop = this.selectedDrop();
+    const idempotencyKey = crypto.randomUUID();
 
     this.api.submitPublicBooking(this.slug, {
       customerName,
@@ -1626,6 +1685,7 @@ export class PublicTripComponent implements OnInit, OnDestroy {
       adultCount: this.adultCountComputed(),
       childCount: this.childCountComputed(),
       passengers: preparedPax,
+      idempotencyKey,
       pickupPlaceId: pickup?.placeId || null,
       pickupPlaceName: pickup?.placeName || null,
       pickupAddress: pickup?.formattedAddress || null,
@@ -1640,13 +1700,35 @@ export class PublicTripComponent implements OnInit, OnDestroy {
     }).pipe(
       finalize(() => this.submittingBooking.set(false))
     ).subscribe({
-      next: () => {
+      next: (booking: any) => {
         this.showBookingModal.set(false);
         this.unlockBodyScroll();
-        this.bookingSuccessMessage.set(
-          `Thank you, ${customerName}. Your request for ${pax.length} passenger(s) (${this.vegCountComputed()} Veg, ${this.nonVegCountComputed()} Non-Veg) has been sent to ${this.trip()?.companyName || 'the travel team'} for confirmation.`
-        );
-        this.toast.success('Booking request submitted successfully.');
+        this.api.initiatePublicPayment(this.slug, {
+          bookingId: booking.id,
+          idempotencyKey
+        }).subscribe({
+          next: (payment) => {
+            if (payment.status === 'PaymentInitiated' && payment.externalReference) {
+              this.bookingSuccessMessage.set(
+                `Booking created. Payment is pending. Complete checkout before the seats are confirmed. Payment reference: ${payment.externalReference}.`
+              );
+              this.toast.success('Payment checkout initiated.');
+            } else {
+              this.bookingSuccessMessage.set(
+                payment.message ||
+                `Booking created, but online payment is not configured. No seats have been confirmed.`
+              );
+              this.toast.error('Payment is required before confirmation.');
+            }
+          },
+          error: (paymentError) => {
+            this.bookingSuccessMessage.set(
+              paymentError?.error?.message ||
+              'Booking was created, but payment could not be initiated. No seats have been confirmed.'
+            );
+            this.toast.error('Payment initiation failed.');
+          }
+        });
         this.bookingName = '';
         this.bookingPhone = '';
         this.bookingEmail = '';

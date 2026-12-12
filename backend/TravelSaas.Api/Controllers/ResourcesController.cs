@@ -53,6 +53,7 @@ public class ResourcesController : ControllerBase
     }
 
     [HttpPost("types")]
+    [Authorize(Policy = "AgencyWrite")]
     public async Task<ActionResult<ResourceTypeDto>> CreateResourceType([FromBody] CreateResourceTypeRequest request)
     {
         var tenantId = _tenantService.GetCurrentTenantId();
@@ -191,6 +192,7 @@ public class ResourcesController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = "AgencyWrite")]
     public async Task<ActionResult<ResourceDto>> CreateResource([FromBody] CreateResourceRequest request)
     {
         var tenantId = _tenantService.GetCurrentTenantId();
@@ -242,6 +244,7 @@ public class ResourcesController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Authorize(Policy = "AgencyWrite")]
     public async Task<ActionResult> UpdateResource(Guid id, [FromBody] CreateResourceRequest request)
     {
         var resource = await _context.Resources.FirstOrDefaultAsync(r => r.Id == id);
@@ -271,6 +274,7 @@ public class ResourcesController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Policy = "AgencyWrite")]
     public async Task<ActionResult> DeleteResource(Guid id)
     {
         var resource = await _context.Resources.FirstOrDefaultAsync(r => r.Id == id);

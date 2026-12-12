@@ -34,6 +34,8 @@ public class AppDbContext : DbContext
     public DbSet<CustomFieldDefinition> CustomFieldDefinitions => Set<CustomFieldDefinition>();
     public DbSet<ActivityLog> ActivityLogs => Set<ActivityLog>();
     public DbSet<ConfigItem> ConfigItems => Set<ConfigItem>();
+    public DbSet<TripRoutePoint> TripRoutePoints => Set<TripRoutePoint>();
+    public DbSet<BookingPayment> BookingPayments => Set<BookingPayment>();
 
     public Guid CurrentTenantId => _tenantService.GetCurrentTenantId();
 
@@ -60,6 +62,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<CustomFieldDefinition>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<ActivityLog>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<ConfigItem>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<TripRoutePoint>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<BookingPayment>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
 
         // Unique constraints & indexes
         modelBuilder.Entity<Tenant>()
@@ -182,6 +186,22 @@ public class AppDbContext : DbContext
             .WithOne()
             .HasForeignKey(p => p.BookingRequestId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<Trip>()
+            .HasMany(t => t.RoutePoints)
+            .WithOne()
+            .HasForeignKey(p => p.TripId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<TripRoutePoint>()
+            .HasIndex(p => new { p.TenantId, p.TripId, p.PointType, p.SortOrder });
+
+        modelBuilder.Entity<BookingPayment>()
+            .HasIndex(p => new { p.TenantId, p.IdempotencyKey })
+            .IsUnique();
+
+        modelBuilder.Entity<BookingPayment>()
+            .HasIndex(p => new { p.TenantId, p.ExternalReference });
 
         // PostgreSQL JSONB native column types
         if (Database.IsNpgsql())

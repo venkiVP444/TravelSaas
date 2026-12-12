@@ -68,7 +68,19 @@ public record TripDetailDto(
     decimal ActualCollected = 0,
     decimal ActualExpenses = 0,
     decimal ActualProfit = 0,
-    bool IsUnlimitedSeats = false
+    bool IsUnlimitedSeats = false,
+    List<TripRoutePointDto>? RoutePoints = null
+);
+
+public record TripRoutePointDto(
+    Guid Id,
+    string PointType,
+    string Name,
+    string? Address,
+    string? PlaceId,
+    double? Latitude,
+    double? Longitude,
+    int SortOrder
 );
 
 public record TripItineraryDayDto(
@@ -175,7 +187,19 @@ public record CreateTripRequest(
     List<CreateDayItemRequest>? Days,
     List<CreateScheduleItemRequest>? Schedules,
     DateTime? LastBookingDate = null,
-    bool IsUnlimitedSeats = false
+    bool IsUnlimitedSeats = false,
+    List<CreateRoutePointRequest>? RoutePoints = null
+);
+
+public record CreateRoutePointRequest(
+    Guid? Id,
+    string PointType,
+    string Name,
+    string? Address,
+    string? PlaceId,
+    double? Latitude,
+    double? Longitude,
+    int SortOrder
 );
 
 public record CreateDayItemRequest(
@@ -271,7 +295,11 @@ public record BookingRequestDto(
     string? DropAddress = null,
     double? DropLat = null,
     double? DropLng = null,
-    List<BookingPassengerDto>? Passengers = null
+    List<BookingPassengerDto>? Passengers = null,
+    string PaymentStatus = "Pending",
+    decimal TotalAmount = 0,
+    decimal PaidAmount = 0,
+    string? PaymentReference = null
 );
 
 public record CreatePublicBookingRequest(
@@ -294,7 +322,25 @@ public record CreatePublicBookingRequest(
     string? DropPlaceName = null,
     string? DropAddress = null,
     double? DropLat = null,
-    double? DropLng = null
+    double? DropLng = null,
+    string? IdempotencyKey = null
+);
+
+public record InitiatePublicPaymentRequest(
+    Guid BookingId,
+    string? IdempotencyKey = null
+);
+
+public record InitiatePublicPaymentResponse(
+    Guid BookingId,
+    Guid PaymentId,
+    string Status,
+    string Provider,
+    string? CheckoutUrl,
+    string? ExternalReference,
+    decimal Amount,
+    string Currency,
+    string? Message
 );
 
 public record AssignResourceSlotRequest(
@@ -368,7 +414,18 @@ public record PublicTripDto(
     string Status = "Upcoming",
     bool IsBookingOpen = true,
     string? BookingCutoffReason = null,
-    bool IsUnlimitedSeats = false
+    bool IsUnlimitedSeats = false,
+    List<PublicRoutePointDto>? RoutePoints = null
+);
+
+public record PublicRoutePointDto(
+    string PointType,
+    string Name,
+    string? Address,
+    string? PlaceId,
+    double? Latitude,
+    double? Longitude,
+    int SortOrder
 );
 
 public record PublicTripScheduleDto(
