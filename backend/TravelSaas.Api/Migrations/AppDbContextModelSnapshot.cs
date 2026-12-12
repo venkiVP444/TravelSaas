@@ -692,6 +692,9 @@ namespace TravelSaas.Api.Migrations
                     b.Property<bool>("IsPublished")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsUnlimitedSeats")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime?>("LastBookingDate")
                         .HasColumnType("timestamp with time zone");
 

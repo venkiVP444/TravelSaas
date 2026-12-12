@@ -47,6 +47,7 @@ public class Trip : ITenantScoped
     public DateTime EndDateTime { get; set; }
     public string Duration { get; set; } = "3D 2N";
     public int TotalSeats { get; set; } = 40;
+    public bool IsUnlimitedSeats { get; set; } = false;
     public int BookedSeats { get; set; } = 0;
     public string FoodInfo { get; set; } = "With Food and Snacks";
     public string PickupDrop { get; set; } = "Available with extra charges";

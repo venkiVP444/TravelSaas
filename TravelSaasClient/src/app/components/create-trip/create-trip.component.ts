@@ -59,7 +59,7 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
       <header class="page-header">
         <div class="header-left">
           <div class="title-row">
-            <h1 class="page-title">{{ isEditMode() ? 'Edit Trip' : 'Create Trip' }}</h1>
+            <h1 class="page-title">{{ isEditMode() ? 'Edit Trip' : (isCloneMode() ? 'Clone Trip' : 'Create Trip') }}</h1>
             <span class="status-badge" [ngClass]="'status-' + status.toLowerCase()">
               {{ status }}
             </span>
@@ -164,6 +164,7 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
                   type="datetime-local"
                   [(ngModel)]="startDateTime"
                   [min]="todayDateTimeStr()"
+                  max="2099-12-31T23:59"
                   appValidDate
                   dateLabel="Start Date & Time"
                   [dateRequired]="true"
@@ -183,6 +184,7 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
                   type="datetime-local"
                   [(ngModel)]="endDateTime"
                   [min]="startDateTime || todayDateTimeStr()"
+                  max="2099-12-31T23:59"
                   appValidDate
                   dateLabel="End Date & Time"
                   [dateRequired]="true"
@@ -202,8 +204,21 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
                 <input id="tripDuration" type="text" [(ngModel)]="duration" placeholder="Auto-calculated or enter (e.g. 3D 2N)" />
               </div>
               <div class="form-field">
-                <label for="totalSeats">Total Seats</label>
-                <input id="totalSeats" type="number" [(ngModel)]="totalSeats" min="1" placeholder="Enter seat capacity (e.g. 40)" />
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                  <label for="totalSeats">Total Seats</label>
+                  <label class="unlimited-toggle" style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.78rem; cursor: pointer;">
+                    <input type="checkbox" [(ngModel)]="isUnlimitedSeats" (change)="onUnlimitedSeatsToggle()" />
+                    <span>Unlimited</span>
+                  </label>
+                </div>
+                <input
+                  id="totalSeats"
+                  type="number"
+                  [(ngModel)]="totalSeats"
+                  [disabled]="isUnlimitedSeats"
+                  min="1"
+                  [placeholder]="isUnlimitedSeats ? 'Unlimited seats' : 'Enter seat capacity (e.g. 40)'"
+                />
               </div>
             </div>
 
@@ -224,11 +239,28 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
                   <option value="Available with extra charges">Available with extra charges</option>
                   <option value="Included in package">Included in package</option>
                   <option value="Direct reporting at spot">Direct reporting at spot</option>
+                  <option value="Not Available">Not Available</option>
                 </select>
               </div>
             </div>
 
-            <!-- Pricing Section Matching Figma (Price per Adult / Price per Child) -->
+            <!-- Description Card moved to Left Column Bottom -->
+            <div class="form-field">
+              <label for="tripDescription" class="desc-label">Description</label>
+              <textarea
+                id="tripDescription"
+                rows="3"
+                [(ngModel)]="description"
+                placeholder="Write the description here"
+              ></textarea>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT COLUMN: Pricing, Last Booking Date & Add Itinerary -->
+        <section class="right-column">
+          <!-- Pricing & Last Booking Date Card (Top Right) -->
+          <div class="panel-card pricing-panel">
             <div class="form-row pricing-row">
               <div class="price-block">
                 <div class="price-header">
@@ -277,7 +309,7 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
               </div>
             </div>
 
-            <div class="form-row">
+            <div class="form-row" style="margin-top: 14px;">
               <div class="form-field">
                 <label for="lastBookingDate">Last Booking Date</label>
                 <input
@@ -285,7 +317,7 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
                   type="date"
                   [(ngModel)]="lastBookingDate"
                   [min]="todayDateStr()"
-                  [max]="maxLastBookingDate()"
+                  [max]="maxLastBookingDate() || '2099-12-31'"
                   [disabled]="!startDateTime"
                   appValidDate
                   dateLabel="Last Booking Date"
@@ -301,20 +333,6 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
                 <span class="field-hint" *ngIf="startDateTime && maxLastBookingDate()">Must be on or before {{ maxLastBookingDate() }}.</span>
               </div>
             </div>
-          </div>
-        </section>
-
-        <!-- RIGHT COLUMN: Description & Add Itinerary -->
-        <section class="right-column">
-          <!-- Description Card -->
-          <div class="panel-card description-panel">
-            <label for="tripDescription" class="desc-label">Description</label>
-            <textarea
-              id="tripDescription"
-              rows="3"
-              [(ngModel)]="description"
-              placeholder="Write the description here"
-            ></textarea>
           </div>
 
           <!-- Add Itinerary Section -->
@@ -481,7 +499,7 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
                           <label>Location</label>
                           <input type="text" [(ngModel)]="editSchedDraft.location" placeholder="Enter location (e.g. Meenakshi Temple)" />
                         </div>
-                        <div class="inline-field full-span">
+                        <div class="inline-field">
                           <label>Description / Notes</label>
                           <input type="text" [(ngModel)]="editSchedDraft.notes" placeholder="Optional description or notes" />
                         </div>
@@ -528,7 +546,7 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
                         placeholder="Search activity location..."
                       />
                     </div>
-                    <div class="inline-field full-span">
+                    <div class="inline-field">
                       <label>Notes</label>
                       <input type="text" [(ngModel)]="inlineNotes" placeholder="Optional notes" />
                     </div>
@@ -642,7 +660,7 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
 
             <div class="success-actions">
               <button type="button" class="btn btn-outline-secondary" (click)="goToTripDetails()">View Details</button>
-              <button type="button" class="btn btn-primary" (click)="goToTripDetails()">Go To Booking Page</button>
+              <button type="button" class="btn btn-primary" (click)="goToBookingPage()">Go To Booking Page</button>
             </div>
 
             <div class="public-link-copy-box">
@@ -1196,8 +1214,9 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
 
     .inline-form-fields {
       display: grid;
-      grid-template-columns: 130px 1fr 140px;
+      grid-template-columns: 110px 1.2fr 1.2fr 1fr;
       gap: 10px;
+      align-items: end;
     }
 
     @media (max-width: 720px) {
@@ -1640,6 +1659,7 @@ export class CreateTripComponent implements OnInit {
   private cdr = inject(ChangeDetectorRef);
 
   isEditMode = signal<boolean>(false);
+  isCloneMode = signal<boolean>(false);
   editTripId: string | null = null;
   isPublishedTrip = false;
 
@@ -1651,6 +1671,7 @@ export class CreateTripComponent implements OnInit {
   publishedTripId = '';
   publishedTripCode = '';
   publishedPublicUrl = '';
+  publishedPublicSlug = '';
 
   // Trip Core Details (No arbitrary defaults; placeholders guide user input)
   tripCode = '';
@@ -1671,6 +1692,7 @@ export class CreateTripComponent implements OnInit {
   lastBookingDateRelationError = '';
   duration = '';
   totalSeats: number | null = null;
+  isUnlimitedSeats = false;
   foodInfo = '';
   pickupDrop = '';
   description = '';
@@ -1742,8 +1764,21 @@ export class CreateTripComponent implements OnInit {
       .subscribe(params => {
         if (params['id']) {
           this.isEditMode.set(true);
+          this.isCloneMode.set(false);
           this.editTripId = params['id'];
-          this.loadTripForEdit(params['id']);
+          this.loadTripFromSource(params['id'], false);
+        }
+      });
+
+    this.route.queryParams
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(qParams => {
+        const cloneId = qParams['cloneFrom'];
+        if (cloneId && !this.route.snapshot.params['id']) {
+          this.isEditMode.set(false);
+          this.isCloneMode.set(true);
+          this.editTripId = null;
+          this.loadTripFromSource(cloneId, true);
         }
       });
   }
@@ -1769,21 +1804,21 @@ export class CreateTripComponent implements OnInit {
     }
   }
 
-  loadTripForEdit(id: string) {
+  loadTripFromSource(id: string, isClone = false) {
     this.api.getTripById(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: trip => {
-          if (trip.status === 'Completed') {
+          if (!isClone && trip.status === 'Completed') {
             this.toast.error('Completed trips cannot be edited. Use Clone Trip instead.');
             this.router.navigate(['/trips', trip.id]);
             return;
           }
-          this.tripCode = trip.tripCode;
-          this.tripName = trip.name;
+          this.tripCode = isClone ? '' : trip.tripCode;
+          this.tripName = isClone ? `${trip.name} (Copy)` : trip.name;
           this.thumbnailUrl = trip.thumbnailUrl || '';
-          this.status = trip.status || 'Draft';
-          this.isPublishedTrip = trip.isPublished;
+          this.status = isClone ? 'Draft' : (trip.status || 'Draft');
+          this.isPublishedTrip = isClone ? false : trip.isPublished;
           this.category = trip.category;
           this.origin = trip.origin;
           this.destination = trip.destination;
@@ -1793,6 +1828,7 @@ export class CreateTripComponent implements OnInit {
           this.lastBookingDate = trip.lastBookingDate ? trip.lastBookingDate.substring(0, 10) : trip.startDateTime.substring(0, 10);
           this.duration = trip.duration;
           this.totalSeats = trip.totalSeats;
+          this.isUnlimitedSeats = !!trip.isUnlimitedSeats;
           this.foodInfo = trip.foodInfo;
           this.pickupDrop = trip.pickupDrop;
           this.description = trip.description || '';
@@ -1813,12 +1849,12 @@ export class CreateTripComponent implements OnInit {
 
           if (trip.days && trip.days.length > 0) {
             this.itineraryDays = trip.days.map(d => ({
-              id: d.id,
+              id: isClone ? undefined : d.id,
               dayNumber: d.dayNumber,
               title: d.title || `Day ${d.dayNumber}`,
               dayDate: d.dayDate,
               items: (d.schedules || []).map((s, idx) => ({
-                id: s.id,
+                id: isClone ? undefined : s.id,
                 timeString: this.normalizeTimeForInput(s.timeString),
                 activity: s.activity,
                 description: s.description,
@@ -1947,22 +1983,45 @@ export class CreateTripComponent implements OnInit {
       const startParsed = parseStrictDateTimeLocal(this.startDateTime);
       if (startParsed) {
         const start = startParsed.localDate;
+        const startTimeStr = `${String(startParsed.hours).padStart(2, '0')}:${String(startParsed.minutes).padStart(2, '0')}`;
+
         // Derive itinerary day dates from Start Date
         this.itineraryDays = this.itineraryDays.map((day, idx) => {
           const shifted = new Date(start.getFullYear(), start.getMonth(), start.getDate() + idx);
           return { ...day, dayDate: shifted.toISOString() };
         });
 
+        // Bug 21: Default Day 1 first schedule to trip start time & Trip Started (editable)
+        if (!this.isEditMode() && this.itineraryDays.length > 0) {
+          const day1 = this.itineraryDays[0];
+          const originLabel = this.origin.trim() ? `Trip starts from ${this.origin.trim()}` : 'Trip Started';
+          if (day1.items.length === 0) {
+            day1.items = [{
+              timeString: startTimeStr,
+              activity: originLabel,
+              activityType: 'Departure',
+              status: 'Scheduled',
+              location: this.origin.trim(),
+              notes: '',
+              sortOrder: 0
+            }];
+          } else if (day1.items[0].activity.startsWith('Trip starts') || day1.items[0].activity === 'Trip Started') {
+            day1.items[0].timeString = startTimeStr;
+            day1.items[0].activity = originLabel;
+            if (!day1.items[0].location) day1.items[0].location = this.origin.trim();
+          }
+        }
+
+        // Bug 24: Compute calendar day span (tonight -> tomorrow evening = 2 calendar days)
         const endParsed = parseStrictDateTimeLocal(this.endDateTime);
-        if (endParsed) {
-          const diffMs = endParsed.localDate.getTime() - start.getTime();
-          const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-          if (diffDays > 0) {
-            this.duration = `${diffDays}D ${Math.max(1, diffDays - 1)}N`;
-            if (this.itineraryDays.length > diffDays) {
-              this.itineraryDays = this.itineraryDays.slice(0, diffDays);
-              this.toast.info(`Itinerary adjusted to ${diffDays} day(s) to match trip duration.`);
-            }
+        if (endParsed && endParsed.localDate > start) {
+          const startMid = new Date(start.getFullYear(), start.getMonth(), start.getDate()).getTime();
+          const endMid = new Date(endParsed.date.year, endParsed.date.month - 1, endParsed.date.day).getTime();
+          const diffDays = Math.max(1, Math.round((endMid - startMid) / (1000 * 60 * 60 * 24)) + 1);
+          this.duration = `${diffDays}D ${Math.max(0, diffDays - 1)}N`;
+          if (this.itineraryDays.length > diffDays) {
+            this.itineraryDays = this.itineraryDays.slice(0, diffDays);
+            this.toast.info(`Itinerary adjusted to ${diffDays} day(s) to match trip duration.`);
           }
         }
 
@@ -2009,12 +2068,21 @@ export class CreateTripComponent implements OnInit {
   // =========================================================================
   // Itinerary Day Operations
   // =========================================================================
+  onUnlimitedSeatsToggle() {
+    if (this.isUnlimitedSeats) {
+      this.totalSeats = 0;
+    } else if (!this.totalSeats) {
+      this.totalSeats = null;
+    }
+  }
+
   maxItineraryDays(): number | null {
     const startParsed = parseStrictDateTimeLocal(this.startDateTime);
     const endParsed = parseStrictDateTimeLocal(this.endDateTime);
     if (startParsed && endParsed && endParsed.localDate > startParsed.localDate) {
-      const diffMs = endParsed.localDate.getTime() - startParsed.localDate.getTime();
-      const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+      const startMid = new Date(startParsed.date.year, startParsed.date.month - 1, startParsed.date.day).getTime();
+      const endMid = new Date(endParsed.date.year, endParsed.date.month - 1, endParsed.date.day).getTime();
+      const diffDays = Math.max(1, Math.round((endMid - startMid) / (1000 * 60 * 60 * 24)) + 1);
       if (diffDays > 0) return diffDays;
     }
     const m = /^(\d+)/.exec((this.duration || '').trim());
@@ -2366,7 +2434,7 @@ export class CreateTripComponent implements OnInit {
     if (this.lastBookingDate && maxLbd && this.lastBookingDate > maxLbd) {
       errors.push('Last Booking Date must be strictly before Trip Start Date.');
     }
-    if (!this.totalSeats || this.totalSeats <= 0) errors.push('Total Seats must be greater than 0.');
+    if (!this.isUnlimitedSeats && (!this.totalSeats || this.totalSeats <= 0)) errors.push('Total Seats must be greater than 0.');
     if (this.adultPrice <= 0) errors.push('Adult Price must be greater than 0.');
     if (!this.itineraryDays.length) errors.push('At least 1 Itinerary Day is required.');
     return errors;
@@ -2384,6 +2452,15 @@ export class CreateTripComponent implements OnInit {
   goToTripDetails() {
     this.showPublishSuccessModal = false;
     if (this.publishedTripId) {
+      this.router.navigate(['/trips', this.publishedTripId]);
+    }
+  }
+
+  goToBookingPage() {
+    this.showPublishSuccessModal = false;
+    if (this.publishedPublicSlug) {
+      this.router.navigate(['/public/trips', this.publishedPublicSlug]);
+    } else if (this.publishedTripId) {
       this.router.navigate(['/trips', this.publishedTripId]);
     }
   }
@@ -2464,7 +2541,8 @@ export class CreateTripComponent implements OnInit {
       endDateTime: this.endDateTime ? new Date(this.endDateTime).toISOString() : new Date(Date.now() + 86400000).toISOString(),
       lastBookingDate: this.lastBookingDate ? new Date(this.lastBookingDate).toISOString() : null,
       duration: this.duration || '',
-      totalSeats: Number(this.totalSeats) || 0,
+      totalSeats: this.isUnlimitedSeats ? 0 : (Number(this.totalSeats) || 0),
+      isUnlimitedSeats: this.isUnlimitedSeats,
       foodInfo: this.foodInfo || 'With Food and Snacks',
       pickupDrop: this.pickupDrop || 'Available with extra charges',
       adultPrice: this.adultPrice || 0,
@@ -2497,7 +2575,8 @@ export class CreateTripComponent implements OnInit {
                     this.showPreviewModal = false;
                     this.publishedTripId = this.editTripId!;
                     this.publishedTripCode = this.tripCode || '';
-                    this.publishedPublicUrl = `${window.location.origin}${pub.publicUrl}`;
+                    this.publishedPublicSlug = pub.publicSlug || (pub.publicUrl || '').split('/').pop() || '';
+                    this.publishedPublicUrl = `${window.location.origin}/public/trips/${this.publishedPublicSlug}`;
                     this.showPublishSuccessModal = true;
                     this.cdr.markForCheck();
                   },
@@ -2530,7 +2609,8 @@ export class CreateTripComponent implements OnInit {
                     this.showPreviewModal = false;
                     this.publishedTripId = createdTrip.id;
                     this.publishedTripCode = createdTrip.tripCode;
-                    this.publishedPublicUrl = `${window.location.origin}${pub.publicUrl}`;
+                    this.publishedPublicSlug = pub.publicSlug || (pub.publicUrl || '').split('/').pop() || '';
+                    this.publishedPublicUrl = `${window.location.origin}/public/trips/${this.publishedPublicSlug}`;
                     this.showPublishSuccessModal = true;
                     this.cdr.markForCheck();
                   },

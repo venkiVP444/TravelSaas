@@ -43,6 +43,7 @@ export interface TripListItem {
   childPrice: number;
   isPublished: boolean;
   publicSlug?: string;
+  isUnlimitedSeats?: boolean;
 }
 
 export interface TripDetail {
@@ -59,6 +60,7 @@ export interface TripDetail {
   endDateTime: string;
   duration: string;
   totalSeats: number;
+  isUnlimitedSeats?: boolean;
   bookedSeats: number;
   availableSeats: number;
   foodInfo: string;
@@ -158,6 +160,7 @@ export interface TripSchedule {
 
 export interface TripTraveller {
   id?: string;
+  bookingRequestId?: string;
   travellerName: string;
   age?: number;
   gender?: string;
@@ -205,6 +208,7 @@ export interface CreateTripPayload {
   endDateTime: string;
   duration: string;
   totalSeats: number;
+  isUnlimitedSeats?: boolean;
   foodInfo: string;
   pickupDrop: string;
   adultPrice: number;
@@ -403,6 +407,7 @@ export interface PublicTrip {
   status?: string;
   isBookingOpen?: boolean;
   bookingCutoffReason?: string;
+  isUnlimitedSeats?: boolean;
 }
 
 export interface PublicItineraryItem {

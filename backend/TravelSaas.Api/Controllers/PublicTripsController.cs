@@ -40,7 +40,7 @@ public class PublicTripsController : ControllerBase
             .Select(s => new PublicTripScheduleDto(s.DayNumber, s.DayDate, s.TimeString, s.Activity, s.Location, s.ActivityType))
             .ToList();
 
-        var availableSeats = Math.Max(0, trip.TotalSeats - trip.BookedSeats);
+        var availableSeats = trip.IsUnlimitedSeats ? 999999 : Math.Max(0, trip.TotalSeats - trip.BookedSeats);
         var (isBookingOpen, cutoffReason) = EvaluateBookingWindow(trip, availableSeats);
 
         // Security: NEVER return internal financial margins, expenses, profit, internal team members, or private customer records!
@@ -68,7 +68,8 @@ public class PublicTripsController : ControllerBase
             trip.LastBookingDate,
             trip.Status.ToString(),
             isBookingOpen,
-            cutoffReason
+            cutoffReason,
+            trip.IsUnlimitedSeats
         );
 
         return Ok(publicDto);
@@ -141,32 +142,16 @@ public class PublicTripsController : ControllerBase
             return NotFound(new { message = "This trip is not publicly available." });
         }
 
-        var availableSeats = Math.Max(0, trip.TotalSeats - trip.BookedSeats);
+        var availableSeats = trip.IsUnlimitedSeats ? 999999 : Math.Max(0, trip.TotalSeats - trip.BookedSeats);
         var (isBookingOpen, cutoffReason) = EvaluateBookingWindow(trip, availableSeats);
         if (!isBookingOpen)
         {
             return BadRequest(new { message = cutoffReason ?? "Bookings are currently closed for this trip." });
         }
 
-        if (totalRequested > availableSeats)
+        if (!trip.IsUnlimitedSeats && totalRequested > availableSeats)
         {
             return BadRequest(new { message = $"Only {availableSeats} seat(s) remaining. Cannot request {totalRequested} seats." });
-        }
-
-        var originCity = (trip.Origin ?? string.Empty).Split(',')[0].Trim();
-        if (!string.IsNullOrWhiteSpace(originCity))
-        {
-            var pickupCombined = $"{request.PickupPlaceName} {request.PickupAddress} {request.PickupLocation}".Trim();
-            if (!string.IsNullOrWhiteSpace(pickupCombined) && !pickupCombined.Contains(originCity, StringComparison.OrdinalIgnoreCase))
-            {
-                return BadRequest(new { message = $"Pickup location must be inside {originCity}. Outside locations are not allowed." });
-            }
-
-            var dropCombined = $"{request.DropPlaceName} {request.DropAddress} {request.DropLocation}".Trim();
-            if (!string.IsNullOrWhiteSpace(dropCombined) && !dropCombined.Contains(originCity, StringComparison.OrdinalIgnoreCase))
-            {
-                return BadRequest(new { message = $"Drop location must be inside {originCity}. Outside locations are not allowed." });
-            }
         }
 
         var vegCount = passengerEntities.Any() ? passengerEntities.Count(p => p.FoodPreference == "Veg") : (request.FoodPreference == "Veg" ? totalRequested : 0);
@@ -342,7 +327,7 @@ public class PublicTripsController : ControllerBase
             return (false, "This trip has already started and is no longer accepting bookings.");
         if (trip.Status != Domain.Enums.TripStatus.Upcoming)
             return (false, "Bookings are not open yet.");
-        if (availableSeats <= 0)
+        if (!trip.IsUnlimitedSeats && availableSeats <= 0)
             return (false, "Sold out — no seats remaining.");
         if (trip.LastBookingDate.HasValue && DateTime.UtcNow > trip.LastBookingDate.Value.Date.AddDays(1).AddSeconds(-1))
             return (false, $"Booking closed on {trip.LastBookingDate.Value:dd MMM yyyy}.");

@@ -139,12 +139,12 @@ export interface BookingPassengerForm {
             <div class="seats-meter">
               <div class="seats-stats">
                 <span>Available Seats:</span>
-                <strong class="text-success">{{ trip()?.availableSeats }} seats remaining</strong>
+                <strong class="text-success">{{ trip()?.isUnlimitedSeats ? 'Unlimited' : (trip()?.availableSeats + ' seats remaining') }}</strong>
               </div>
-              <div class="seats-progress">
+              <div class="seats-progress" *ngIf="!trip()?.isUnlimitedSeats">
                 <div class="progress-bar" [style.width.%]="calcSeatPercentage()"></div>
               </div>
-              <span class="total-seats-hint">Total group size: {{ trip()?.totalSeats }} passengers</span>
+              <span class="total-seats-hint">Total group size: {{ trip()?.isUnlimitedSeats ? 'Unlimited' : (trip()?.totalSeats + ' passengers') }}</span>
             </div>
           </div>
         </div>
@@ -359,9 +359,10 @@ export interface BookingPassengerForm {
                 </div>
               </div>
 
-              <!-- Optional Pickup & Drop Locations (Live Autocomplete) -->
+              <!-- Optional Pickup & Drop Locations (Live Autocomplete, hidden when Not Available) -->
+              <ng-container *ngIf="trip()?.pickupDrop !== 'Not Available'">
               <div class="bm-section-label" style="margin-top: 14px;">
-                Pickup &amp; Drop Locations (Optional — inside {{ originCityLabel() || 'trip origin' }})
+                Pickup &amp; Drop Locations (Optional)
               </div>
               <div class="bm-row">
                 <!-- Pickup Autocomplete -->
@@ -381,7 +382,7 @@ export interface BookingPassengerForm {
                       (ngModelChange)="onPlaceSearch('pickup', $event)"
                       [class.global-date-invalid]="!!pickupError()"
                       name="pickupQuery"
-                      placeholder="Search pickup inside {{ originCityLabel() || 'origin' }}..."
+                      placeholder="Type city, station, landmark..."
                       autocomplete="off"
                     />
                     <div class="ac-dropdown" *ngIf="pickupLoading() || pickupSuggestions().length > 0 || (pickupQuery().trim().length >= 2 && pickupSearched())">
@@ -420,7 +421,7 @@ export interface BookingPassengerForm {
                       (ngModelChange)="onPlaceSearch('drop', $event)"
                       [class.global-date-invalid]="!!dropError()"
                       name="dropQuery"
-                      placeholder="Search drop inside {{ originCityLabel() || 'origin' }}..."
+                      placeholder="Type city, station, landmark..."
                       autocomplete="off"
                     />
                     <div class="ac-dropdown" *ngIf="dropLoading() || dropSuggestions().length > 0 || (dropQuery().trim().length >= 2 && dropSearched())">
@@ -442,6 +443,7 @@ export interface BookingPassengerForm {
                   <span class="field-error-text" *ngIf="dropError()">{{ dropError() }}</span>
                 </div>
               </div>
+              </ng-container>
 
               <div class="bm-field" style="margin-top: 8px;">
                 <label>Notes / Special Requests</label>
@@ -1519,22 +1521,7 @@ export class PublicTripComponent implements OnInit, OnDestroy {
   }
 
   selectPlace(kind: 'pickup' | 'drop', suggestion: PlaceSuggestion) {
-    const origin = this.trip()?.origin || '';
-    const originCity = extractOriginCity(origin);
-
     const applySelection = (resolved: PlaceSuggestion) => {
-      if (originCity && !isPlaceInsideOrigin(resolved, origin)) {
-        const msg = `${kind === 'pickup' ? 'Pickup' : 'Drop'} location must be inside ${originCity}. Outside locations are not allowed.`;
-        if (kind === 'pickup') {
-          this.pickupError.set(msg);
-          this.pickupSuggestions.set([]);
-        } else {
-          this.dropError.set(msg);
-          this.dropSuggestions.set([]);
-        }
-        return;
-      }
-
       if (kind === 'pickup') {
         this.pickupError.set('');
         this.selectedPickup.set(resolved);
@@ -1614,25 +1601,6 @@ export class PublicTripComponent implements OnInit, OnDestroy {
       }
     }
 
-    const origin = this.trip()?.origin || '';
-    const originCity = extractOriginCity(origin);
-    if (originCity) {
-      if (this.selectedPickup() && !isPlaceInsideOrigin(this.selectedPickup()!, origin)) {
-        this.pickupError.set(`Pickup location must be inside ${originCity}. Outside locations are not allowed.`);
-        errors['pickup'] = this.pickupError();
-      } else if (!this.selectedPickup() && this.pickupQuery().trim() && !isPlaceInsideOrigin(this.pickupQuery(), origin)) {
-        this.pickupError.set(`Pickup location must be inside ${originCity}. Outside locations are not allowed.`);
-        errors['pickup'] = this.pickupError();
-      }
-      if (this.selectedDrop() && !isPlaceInsideOrigin(this.selectedDrop()!, origin)) {
-        this.dropError.set(`Drop location must be inside ${originCity}. Outside locations are not allowed.`);
-        errors['drop'] = this.dropError();
-      } else if (!this.selectedDrop() && this.dropQuery().trim() && !isPlaceInsideOrigin(this.dropQuery(), origin)) {
-        this.dropError.set(`Drop location must be inside ${originCity}. Outside locations are not allowed.`);
-        errors['drop'] = this.dropError();
-      }
-    }
-
     if (Object.keys(errors).length > 0) {
       this.fieldErrors.set(errors);
       this.scrollToFirstFieldError();
@@ -1641,7 +1609,7 @@ export class PublicTripComponent implements OnInit, OnDestroy {
 
     this.fieldErrors.set({});
     const available = this.trip()?.availableSeats ?? 0;
-    if (pax.length > available) {
+    if (!this.trip()?.isUnlimitedSeats && pax.length > available) {
       this.bookingError.set(`Only ${available} seat(s) remaining for this trip.`);
       return;
     }

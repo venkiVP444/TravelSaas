@@ -1,0 +1,784 @@
+# TravelSaas / V4Journey Product and System Overview
+
+## 1. Product purpose
+
+TravelSaas is a multi-tenant travel operations SaaS for tour operators and agencies. It is branded as **V4Journey** in the application and demo data. The product covers the operational journey from trip authoring to public booking, agency confirmation, traveller and payment management, team/resource allocation, and operational reporting.
+
+The primary user is an agency operator or administrator. Public visitors can open a published trip and submit a booking request without signing in.
+
+## 2. Implemented product modules
+
+| Module | What the product does |
+|---|---|
+| Authentication | Tenant-based login, JWT session handling, current-user lookup, and password changes. |
+| Executive dashboard | Trip, revenue, traveller, active-trip, booking, balance, resource, team, and recent-audit summaries. |
+| Trip management | Create, edit, clone, delete, search, filter, sort, paginate, export, publish, unpublish, and change status. |
+| Trip authoring | Trip details, category, origin/destination/via, dates, capacity, inclusions, adult/child pricing, last booking date, description, thumbnail, custom fields, itinerary, and preview. |
+| Itinerary management | Day cards, day dates, inline schedules, schedule types/statuses, locations, notes, drag ordering, edit, delete, and reorder. |
+| Public catalog | Shareable, published trip page with package details, pricing, availability, itinerary, booking cutoff, and no authenticated UI chrome. |
+| Public booking | Passenger details, DOB-based adult/child classification, food preferences, pickup/drop locations, international phone handling, and booking request submission. |
+| Agency booking review | Pending booking queue on a trip, confirm/reject actions, traveller creation on confirmation, and seat recalculation. |
+| Traveller operations | Add/delete traveller records, assign pickup/drop, pricing tier, paid/balance amounts, food preferences, and custom fields. |
+| Team management | Kanban/table views, role/status/work filters, team member CRUD, profile details, contracts, documents, and payouts. |
+| Own & partner resources | Dynamic resource types and fields, own/partner ownership, status, search/filter/pagination, create/edit/delete drawers, and trip allocation. |
+| Trip allocation | Assign/unassign team members and resources, resource conflict check, day/time allocation details, and resource status updates. |
+| Expenses | Add/delete trip-level expenses for vehicle, hotel, food, driver, guide, partner, or other categories. |
+| Financial ledger | Unified traveller collections and team payouts, filtering, searching, summaries, receipt data, trip/member links, and balance information. |
+| Custom fields | Module-scoped field definitions, supported field types/options, required/table visibility, ordering, and soft archive/restore. |
+| Settings | Organization profile, logo upload, user preferences/theme/accent/currency/date/time, notifications, and password/security actions. |
+| Uploads | Tenant-partitioned file uploads for thumbnails, logos, member photos/documents, and general assets. |
+| Audit trail | Activity log displayed on the dashboard and stored with tenant, actor, action, entity, description, and timestamp. |
+
+## 3. Technology stack
+
+### Frontend
+
+- Angular 21 standalone components
+- TypeScript 5.9
+- Angular Signals and RxJS
+- Zoneless change detection
+- Angular CDK drag/drop
+- SCSS dark SaaS design system
+- Template-driven and reactive form patterns
+- `libphonenumber-js` for public booking phone handling
+- Vitest and Angular test tooling
+
+### Backend
+
+- ASP.NET Core Web API on .NET 10
+- Entity Framework Core 10
+- PostgreSQL using Npgsql; SQLite remains a supported fallback
+- JWT bearer authentication
+- ASP.NET Core authorization and rate limiting
+- OpenAPI in development
+- Local and S3-compatible blob storage implementations
+
+### Databases and infrastructure
+
+- Primary development database: PostgreSQL on `127.0.0.1:5433`
+- EF Core migrations for PostgreSQL
+- SQLite fallback using `travelsaas.db`
+- Tenant-partitioned local uploads
+- Configurable reverse-proxy forwarded headers
+- Health and readiness endpoints
+
+## 4. High-level architecture
+
+```mermaid
+flowchart LR
+    Visitor["Public visitor"] --> PublicSPA["Angular public route"]
+    Operator["Agency operator"] --> Login["Angular login"]
+    Login --> Guard["Auth guard"]
+    Guard --> SPA["Angular SaaS application"]
+    PublicSPA -->|"GET/POST /api/public/*"| API["ASP.NET Core API"]
+    SPA -->|"Bearer JWT + REST JSON"| API
+    API --> Tenant["JWT tenant resolution"]
+    Tenant --> Query["EF tenant query filters"]
+    Query --> DB["PostgreSQL or SQLite"]
+    API --> Storage["Local uploads or S3-compatible storage"]
+    API --> Places["Google Places or OpenStreetMap"]
+```
+
+The frontend is an Angular SPA under `TravelSaasClient`. It sends authenticated API calls with a bearer token and a tenant header for compatibility. The backend is authoritative: tenant identity is resolved from cryptographically validated JWT claims, not from the tenant header.
+
+The backend is organized as a modular monolith:
+
+- `Controllers`: HTTP/API orchestration
+- `DTOs`: request and response contracts
+- `Domain/Entities`: persistent business entities
+- `Domain/Enums`: lifecycle/status types
+- `Data/AppDbContext`: EF mappings, tenant filters, constraints, and JSON fields
+- `Services`: authentication, tenant resolution, uploads/storage
+- `Middleware`: exception handling, correlation IDs, security headers
+- `Migrations`: PostgreSQL schema history
+
+## 5. Authentication and session flow
+
+1. The user opens `/login`.
+2. Angular submits email and password to `POST /api/auth/login`.
+3. The login endpoint ignores global tenant filters during identity lookup.
+4. The backend verifies the active user and tenant.
+5. The password is checked using PBKDF2/HMAC-SHA256 with a random salt.
+6. The backend issues a JWT containing user and tenant claims.
+7. Angular stores the token, user, and tenant in local storage.
+8. The AuthGuard allows protected routes only while the JWT has not expired.
+9. API calls add `Authorization: Bearer <token>`.
+10. On `401`, Angular removes the session and redirects to login.
+11. Users can change passwords through the authenticated security settings page.
+
+The login endpoint is publicly anonymous but is fixed-window rate-limited. Health endpoints are also anonymous.
+
+## 6. Multi-tenancy and isolation
+
+Tenant data is isolated by `TenantId`:
+
+- Tenant and user are linked by tenant ID.
+- EF Core defines global query filters for tenant-scoped entities.
+- `SaveChangesAsync` assigns `TenantId` for newly added tenant-scoped entities.
+- JWT claims determine the current tenant.
+- Tenant headers are not trusted as authorization data.
+- Cross-tenant resource lookups reject or return `404` according to the endpoint.
+- Public slug lookup deliberately bypasses the normal tenant filter because public visitors have no JWT.
+
+Tenant-scoped entities include trips, users, itinerary entities, travellers, members, resources, bookings, payments, expenses, custom fields, activity logs, and configuration.
+
+## 7. Frontend routes
+
+| Route | Access | Purpose |
+|---|---|---|
+| `/login` | Public | Sign in and demo-account shortcuts |
+| `/dashboard` | Protected | Executive operations dashboard |
+| `/trips` | Protected | Trip list, filters, sorting, bulk status, export |
+| `/trips/create` | Protected | Create a trip |
+| `/trips/:id/edit` | Protected | Edit an existing trip |
+| `/trips/:id` | Protected | Full trip operations workspace |
+| `/resources` | Protected | Own/partner resource registry |
+| `/team` | Protected | Team Kanban/table management |
+| `/team/:id` | Protected | Member profile and payouts |
+| `/payments` | Protected | Financial ledger |
+| `/settings` | Protected | Organization, preferences, notifications, security |
+| `/public/trips/:slug` | Public | Public package and booking page |
+| `/trips/public/:slug` | Public alias | Alternate public trip URL |
+
+Unknown routes redirect to `/dashboard`.
+
+## 8. Application shell and design
+
+- A persistent top navigation bar appears for authenticated and non-public routes.
+- Public trip pages hide the agency navigation.
+- A global toast notification service displays success and error feedback.
+- Confirmation dialogs are used for destructive operations.
+- The visual system is dark-themed by default with orange/red primary actions.
+- Preference settings can switch themes and accent color.
+- Currency, date, and time preferences are persisted locally and on the server.
+
+## 9. Dashboard flow
+
+The dashboard loads `GET /api/dashboard/stats`.
+
+It displays:
+
+- Total trips
+- Upcoming trips
+- Estimated revenue
+- Active travellers
+- Active/in-progress trips
+- Pending booking requests
+- Outstanding traveller balances
+- Available or in-trip resources
+- Total team members
+- Recent activity/audit feed
+- Quick links to trip, resource, team, custom-field, and settings workflows
+
+The current revenue metric is derived from booked seats and adult price; it is an estimate rather than a payment-transaction ledger. Revenue and balances are tenant-scoped.
+
+## 10. Trip lifecycle
+
+The trip status lifecycle is:
+
+- `Draft`
+- `Upcoming`
+- `Active`
+- `Completed`
+- `Canceled`
+- `Archived`
+
+### Create flow
+
+1. Operator opens `/trips/create`.
+2. The wizard captures trip identity, category, route, dates, duration, capacity, trip details, and thumbnail.
+3. Operator enters adult and child selling prices, spends, and margins.
+4. The itinerary is organized into day cards.
+5. Inline schedules can be added to each day.
+6. Optional team members and resources can be assigned.
+7. Dynamic custom fields can be attached to trip JSON.
+8. The operator may save the trip as a draft or publish it.
+
+### Edit flow
+
+1. The backend loads the complete trip, including itinerary, travellers, team IDs, resource IDs, custom fields, bookings, and expenses.
+2. Angular hydrates the edit form.
+3. Saving updates the trip and related structures.
+4. Editing a published trip is warned in the UI because public booking data can change.
+
+### Preview and publish flow
+
+1. Preview renders a review modal using the current form state.
+2. Publishing validates required trip data and creates a public slug.
+3. `POST /api/trips/{id}/publish` marks the trip published and records its public URL.
+4. The trip becomes accessible at `/public/trips/{slug}`.
+5. Unpublish changes it back to private/publicly unavailable.
+
+### Status and operations flow
+
+Trips can be moved through status changes from the trip list/detail UI. Completed and canceled trips are excluded from active resource/conflict queries and dashboard accounting logic where relevant.
+
+## 11. Trip list behavior
+
+The trip list provides:
+
+- Paginated server-side rows
+- Keyword search
+- Column-level filters
+- Sort controls
+- Status filters
+- Category, route, trip period, and booking-date filtering
+- Bulk status updates
+- Row actions for view, edit, clone, publish, and delete
+- CSV export
+- Published/public-link indicators
+- Unlimited-seat and remaining-seat display
+
+The export opens `GET /api/trips/export`.
+
+## 12. Trip detail workspace
+
+A trip detail page is organized around the operational data for one trip:
+
+- Header trip code, name, status, edit/share/publish actions
+- Thumbnail and route summary
+- Start/end dates and duration
+- Adult/child pricing
+- Seat capacity, booked seats, and available seats
+- Estimated income, expenses, and profit
+- Traveller table
+- Team member assignments
+- Resource allocations
+- Booking requests
+- Trip expenses
+- Activity and operational information
+- Financial visibility controls
+
+Trip details support:
+
+- Publish/unpublish
+- Add and delete travellers
+- Record traveller payments
+- Confirm or reject public booking requests
+- Assign/unassign team members
+- Check resource conflicts
+- Assign/unassign resources
+- Add/delete operational expenses
+- Complete/cancel/archive-style status actions where exposed
+- Clone completed trips
+
+## 13. Itinerary flow
+
+Each trip can contain:
+
+- `TripItineraryDay` records
+- Sequential day numbers
+- Day title and date
+- Ordered `TripItinerarySchedule` records
+
+A schedule contains:
+
+- Time
+- Activity title
+- Description
+- Origin/destination
+- Location
+- Activity type
+- Status
+- Notes
+- Sort order
+
+Activity types include:
+
+- Transit
+- Sightseeing
+- Meal
+- Activity
+- Accommodation
+- Leisure
+
+Schedule statuses include:
+
+- Scheduled
+- In Progress
+- Completed
+- Delayed
+
+Schedules support inline creation, edit, deletion, and drag/reorder persistence.
+
+## 14. Public trip and booking flow
+
+The public route first loads `GET /api/public/trips/{slug}`.
+
+The public response excludes:
+
+- Adult spends
+- Margins
+- Profit
+- Expenses
+- Traveller PII
+- Team assignments
+- Internal notes
+
+The public page shows:
+
+- Agency name/logo
+- Tour title and category
+- Route, dates, duration
+- Food and pickup/drop information
+- Adult/child prices
+- Available/unlimited seats
+- Detailed itinerary
+- Booking cutoff reason
+
+### Booking submission
+
+1. Visitor opens the booking modal.
+2. Visitor enters contact name, phone, and optional email.
+3. Visitor adds one or more passengers.
+4. Each passenger has name and DOB.
+5. Backend derives age and classifies as adult or child.
+6. Visitor chooses pickup and drop location suggestions.
+7. Visitor chooses food preferences and optional notes.
+8. Backend validates phone, passenger data, capacity, cutoff date, trip status, and booking window.
+9. A `BookingRequest` is stored against the trip and tenant.
+10. The public page shows a success confirmation.
+
+### Agency confirmation
+
+1. The booking appears in the trip’s booking list or dashboard pending count.
+2. Agency reviews the passenger count and details.
+3. On confirmation, the backend creates trip traveller records.
+4. Adult/child pricing is applied.
+5. Traveller balances are initialized.
+6. `BookedSeats` is incremented.
+7. Booking status becomes confirmed.
+8. An activity log is recorded.
+
+Rejecting leaves seats unchanged and marks the request rejected. Confirming cannot exceed remaining capacity.
+
+## 15. Traveller and payment flow
+
+Travellers have:
+
+- Name, DOB/age, gender
+- Contact
+- Main/sub classification
+- Pickup/drop locations
+- Adult/child pricing tier
+- Payment status
+- Total, paid, and balance amounts
+- Food preference
+- Notes
+- Booking source
+- Dynamic custom fields
+
+Traveller payments can be recorded against a trip traveller. The payment updates paid/balance values and writes an entry to the unified ledger.
+
+The team member payout and traveller collection flows share a common payment table but use different `PaymentType` values:
+
+- `TravellerPayment`
+- `TeamPayout`
+
+## 16. Team member management
+
+Team members represent:
+
+- Guiders
+- Drivers
+- Staff
+- Helpers
+- Other supported roles
+
+Each member can contain:
+
+- Member code
+- Personal identity/contact details
+- Aadhaar/license details
+- DOB, age, gender, blood group
+- Food preference
+- Role and work type
+- Contract period/dates
+- Salary period
+- Address
+- Photo/document
+- Status
+- Dynamic custom fields
+
+The team page supports:
+
+- Kanban view grouped by role
+- Table view
+- Role filter
+- Search
+- Add member
+- Member detail page
+- Payout recording
+- Payout receipt and payment list
+
+## 17. Own and partner resources
+
+The resource registry is a unified dynamic table for fleet and partner inventory.
+
+System resource types include:
+
+- Vehicle
+- Hotel
+- Restaurant
+- Lodge
+
+Custom resource types can be added with custom field schemas. Resource fields can be text, number, select, date, or boolean and can be marked required or table-visible.
+
+Each resource contains:
+
+- Code/name
+- Identification number
+- Ownership: Own or Partner
+- Partner name
+- Contact/address
+- Status
+- Picture
+- Insurance period
+- Current trip
+- Dynamic values
+
+Statuses include:
+
+- Available
+- InTrip
+- Maintenance
+- None
+
+The UI supports ownership/status/type filters, search, pagination, create/edit/detail drawers, and deletion.
+
+## 18. Resource allocation and conflict check
+
+The trip booking/detail workspace can assign resources to a trip.
+
+An allocation stores:
+
+- Resource
+- Trip
+- Day number
+- Allocation date
+- Time
+- Notes
+
+Before or during allocation, the backend can check whether the same resource is assigned to another active, non-canceled, non-completed trip with overlapping dates.
+
+Assigning a resource also updates the resource’s current trip, status, and trip name. Unassigning removes the allocation.
+
+## 19. Expense and profit flow
+
+Trip expenses are stored against the trip and include:
+
+- Category
+- Title
+- Amount
+- Expense date
+- Vendor/payee
+- Notes
+
+Trip detail values separate:
+
+- Estimated commercial profit based on package spends/margin
+- Actual operational expenses
+- Actual collected payments
+- Actual profit
+
+The dashboard and detail calculations are tenant-scoped.
+
+## 20. Custom fields
+
+The backend supports custom field definitions by target entity, including:
+
+- Trip
+- Traveller
+- TeamMember
+- Vehicle
+- Hotel
+- Restaurant
+- Lodge
+- Activity
+
+Supported field types include text, textarea, number, currency, date, time, select, multiselect, boolean, email, phone, and URL.
+
+Field definitions support:
+
+- Required status
+- Table visibility
+- Options
+- Default value
+- Validation
+- Sort order
+- Soft archive
+
+Archiving preserves historical JSON values. Recreating an archived field key reactivates the existing definition instead of inserting a duplicate.
+
+Custom fields are persisted in JSON fields for trips, travellers, members, and resources. PostgreSQL uses native `jsonb`; SQLite stores compatible JSON text.
+
+## 21. Organization and preferences settings
+
+Organization settings contain:
+
+- Agency name/display name
+- Logo
+- Business email/phone
+- Website
+- Address/city/state/country/postal code
+- Primary color
+- Agency description
+
+Preferences contain:
+
+- Theme
+- Accent color
+- Country
+- Timezone
+- Currency
+- Date format
+- Time format
+- Notification preferences
+
+The security section supports password changes and sign-out confirmation.
+
+## 22. File storage
+
+Uploads are POSTed to `/api/uploads`.
+
+Supported folders are used by:
+
+- Trip thumbnails
+- Organization logos
+- Team member photos
+- Documents
+- General assets
+
+Uploads are partitioned by tenant ID and sanitized against directory traversal. Files can be served through `/uploads/{tenantId}/{folder}/{fileName}`.
+
+Storage configuration supports:
+
+- Local file storage
+- S3-compatible storage
+- Configurable persistent local root path
+
+## 23. API surface
+
+### Authentication
+
+- `POST /api/auth/login`
+- `GET /api/auth/me`
+- `POST /api/auth/change-password`
+
+### Dashboard and activity
+
+- `GET /api/dashboard/stats`
+- `GET /api/activity-logs`
+
+### Trips
+
+- `GET /api/trips`
+- `GET /api/trips/{id}`
+- `POST /api/trips`
+- `PUT /api/trips/{id}`
+- `DELETE /api/trips/{id}`
+- `POST /api/trips/{id}/publish`
+- `POST /api/trips/{id}/unpublish`
+- `PUT /api/trips/{id}/status`
+- `POST /api/trips/{id}/clone`
+- `GET /api/trips/export`
+
+The trip controller also exposes:
+
+- Day add/delete
+- Schedule add/update/delete/reorder
+- Traveller add/delete/payment
+- Booking confirm/reject
+- Team assign/unassign
+- Resource conflict/assign/unassign
+- Expense add/delete
+
+### Public
+
+- `GET /api/public/trips/{slug}`
+- `POST /api/public/trips/{slug}/book`
+- `GET /api/public/places/status`
+- `GET /api/public/places/autocomplete`
+- `GET /api/public/places/details`
+
+### Team
+
+- `GET /api/members`
+- `GET /api/members/{id}`
+- `POST /api/members`
+- `PUT /api/members/{id}`
+- `DELETE /api/members/{id}`
+
+### Resources
+
+- `GET /api/resources/types`
+- `POST /api/resources/types`
+- `GET /api/resources`
+- `GET /api/resources/{id}`
+- `POST /api/resources`
+- `PUT /api/resources/{id}`
+- `DELETE /api/resources/{id}`
+
+### Financials and fields
+
+- `GET /api/payments`
+- `POST /api/payments`
+- `GET /api/custom-fields`
+- `POST /api/custom-fields`
+- `PUT /api/custom-fields/{id}`
+- `PUT /api/custom-fields/{id}/archive`
+- `POST /api/custom-fields/reorder`
+
+### Settings and uploads
+
+- `GET /api/settings/organization`
+- `PUT /api/settings/organization`
+- `GET /api/settings/preferences`
+- `PUT /api/settings/preferences`
+- `POST /api/uploads`
+- `GET /api/uploads/{tenantId}/{folder}/{fileName}`
+
+## 24. Database model
+
+Primary entities:
+
+- `Tenant`
+- `User`
+- `Trip`
+- `TripItineraryDay`
+- `TripItinerarySchedule`
+- `TripMember`
+- `TripTeamAssignment`
+- `Member`
+- `ResourceType`
+- `ResourceFieldDefinition`
+- `Resource`
+- `TripResourceAssignment`
+- `BookingRequest`
+- `BookingRequestPassenger`
+- `TripExpense`
+- `Payment`
+- `CustomFieldDefinition`
+- `ActivityLog`
+- `ConfigItem`
+
+Important relational behavior:
+
+- Trip deletion cascades to itinerary days/schedules, travellers, team assignments, resources, bookings, and expenses.
+- Itinerary day deletion cascades to schedules.
+- Booking deletion/relationship cascades to passenger records.
+- Tenant, user, trip-code, member-code, resource-code, resource-type, and custom-field uniqueness constraints protect tenant data.
+- Public trip slug is indexed for lookup.
+- Decimal fields use 18 precision and 2 scale.
+- UTC date converters are applied.
+
+## 25. Security controls
+
+- JWT bearer authentication
+- JWT issuer/audience/lifetime validation
+- Zero clock skew
+- Production guard for weak/missing JWT configuration
+- Login fixed-window rate limiting
+- Password PBKDF2 with HMAC-SHA256 and random salts
+- Authorization on operational controllers
+- Tenant claim resolution
+- EF tenant query filters
+- Production CORS allow-list
+- HSTS and HTTPS redirection in production
+- Security response headers
+- Global exception handling
+- Correlation IDs
+- Public DTO redaction
+- Upload filename/folder sanitization
+- Tenant partitioned upload storage
+- Production startup guards for database/CORS configuration
+- Pagination and input size/clamping
+
+## 26. Health and observability
+
+- `GET /health` reports status, product, version, provider, environment, and UTC time.
+- `GET /health/ready` checks database connectivity and returns `503` when unavailable.
+- Correlation middleware propagates request correlation IDs.
+- Activity logs provide a recent user/action audit feed.
+
+## 27. Deployment and configuration
+
+The backend supports environment variables for:
+
+- Database provider
+- PostgreSQL connection string
+- JWT secret/issuer/audience
+- CORS origins
+- Storage provider/root/S3 settings
+- Places provider/API key
+- Demo-data seeding
+
+Production configuration requires:
+
+- An explicit PostgreSQL connection string
+- A strong JWT secret
+- Explicit CORS origins
+- HTTPS where applicable
+- Persistent upload volume or S3-compatible storage
+
+Development/demo data can be seeded. Production should omit demo seed accounts unless explicitly enabled.
+
+## 28. Current known implementation caveats
+
+These items should be verified or resolved before treating the product as fully production-complete:
+
+1. Existing documentation can lag the code. The README describes SQLite in one area while `Program.cs` and app settings default to PostgreSQL.
+2. The frontend has both `duplicateTrip` and `cloneTrip` API helpers. The backend route is `/clone`; the unused `/duplicate` helper should be removed or aligned.
+3. Custom-field backend APIs exist, and trip/member/resource records consume custom JSON, but the Settings UI currently exposes organization, preferences, notifications, and security sections rather than a custom-field administration screen.
+4. Notification preferences are persisted, but no notification delivery subsystem is visible.
+5. Theme, locale, date, time, and currency preferences are applied in parts of the frontend; broad consistency across every screen should be regression-tested.
+6. Resource conflict detection uses trip date overlap and other active trip assignments. It does not appear to prevent assignment at the database transaction level; concurrent writes need a stricter locking or transaction strategy.
+7. Seat confirmation has backend checks, but adding travellers outside booking confirmation should also be verified for capacity and unlimited-seat behavior under concurrency.
+8. Public booking submission and agency confirmation are implemented, but no payment gateway/online checkout flow is implemented.
+9. Receipts are represented in the ledger and UI but no PDF invoice/receipt generation service is implemented.
+10. No user invitation/user-management CRUD screen is visible; demo/auth users are managed through seeded or database data.
+11. No explicit organization-level role permission matrix is enforced beyond authenticated bearer access. Role values exist, but most operational routes are broadly `[Authorize]`.
+12. Public place search depends on Google/OpenStreetMap configuration and should degrade safely when provider credentials are absent.
+13. S3-compatible storage is implemented behind an interface, but credentials and provider compatibility must be deployed/configured and tested.
+14. Responsive behavior and browser compatibility should be re-audited across each full component; the Figma-derived UI is mainly desktop-oriented.
+15. Automated test coverage should be expanded beyond build/audit scripts, especially around tenant isolation, booking concurrency, payout balances, and public cutoff rules.
+
+## 29. Representative end-to-end flows
+
+### Agency creates and publishes a trip
+
+`Login → Dashboard → Create Trip → Enter details/pricing → Add itinerary days/schedules → Assign team/resources → Preview → Publish → View trip`
+
+### Public visitor submits a booking
+
+`Open public slug → Review trip → Open booking modal → Enter passengers/pickup/drop → Submit → BookingRequest stored → Agency sees pending request`
+
+### Agency confirms a booking
+
+`Trip details → Booking request → Confirm → Travellers created → Seats incremented → Balances initialized → Public availability decreases`
+
+### Agency manages operations
+
+`Trip details → Add travellers/payments → Assign team/resources → Record expenses → Change status → Review profit/balances`
+
+### Agency member payout
+
+`Team → Member details → Record payout → Select trip/period/payment mode → Generate receipt record → Ledger updated`
+
+### Agency resource lifecycle
+
+`Own & Partners → Select resource type → Filter own/partner/status → Create/edit resource → Assign to trip → Conflict check → Resource status changes`
+
+## 30. Key source areas
+
+- Frontend routes: `TravelSaasClient/src/app/app.routes.ts`
+- Frontend API wrapper: `TravelSaasClient/src/app/services/api.service.ts`
+- Frontend auth: `TravelSaasClient/src/app/services/auth.service.ts`
+- Frontend preferences: `TravelSaasClient/src/app/services/preferences.service.ts`
+- Shared frontend models: `TravelSaasClient/src/app/models/models.ts`
+- Backend startup: `backend/TravelSaas.Api/Program.cs`
+- EF context: `backend/TravelSaas.Api/Data/AppDbContext.cs`
+- Domain entities: `backend/TravelSaas.Api/Domain/Entities/Entities.cs`
+- Domain enums: `backend/TravelSaas.Api/Domain/Enums/AppEnums.cs`
+- Existing implementation knowledge: `TRAVELSAAS_KNOWLEDGE_BASE.md`
+- Audit matrix: `PHASE0_AUDIT_AND_MATRIX.md`

@@ -191,7 +191,8 @@ public class TripsController : ControllerBase
                 t.AdultPrice,
                 t.ChildPrice,
                 t.IsPublished,
-                t.PublicSlug
+                t.PublicSlug,
+                t.IsUnlimitedSeats
             ))
             .ToListAsync();
 
@@ -223,7 +224,7 @@ public class TripsController : ControllerBase
             return NotFound(new { message = "Trip not found." });
         }
 
-        var availableSeats = Math.Max(0, trip.TotalSeats - trip.BookedSeats);
+        var availableSeats = trip.IsUnlimitedSeats ? 999999 : Math.Max(0, trip.TotalSeats - trip.BookedSeats);
         var actualCollected = trip.Travellers.Where(tr => tr.BookingStatus != "Cancelled").Sum(tr => tr.PaidAmount);
         var actualExpenses = trip.Expenses.Sum(e => e.Amount);
         var actualProfit = actualCollected - actualExpenses;
@@ -322,6 +323,7 @@ public class TripsController : ControllerBase
             .ToList();
 
         var travellerDtos = trip.Travellers
+            .OrderBy(tr => tr.Type == "Main" ? 0 : 1)
             .Select(tr => new TripTravellerDto(
                 tr.Id,
                 tr.TravellerName,
@@ -340,7 +342,8 @@ public class TripsController : ControllerBase
                 tr.PricingTier,
                 tr.BookingStatus,
                 tr.TotalAmount > 0 ? tr.TotalAmount : (tr.PricingTier == "Child" ? trip.ChildPrice : trip.AdultPrice),
-                tr.Notes
+                tr.Notes,
+                tr.BookingRequestId
             ))
             .ToList();
 
@@ -485,7 +488,8 @@ public class TripsController : ControllerBase
             expenseDtos,
             actualCollected,
             actualExpenses,
-            actualProfit
+            actualProfit,
+            trip.IsUnlimitedSeats
         );
 
         return Ok(detail);
@@ -564,7 +568,8 @@ public class TripsController : ControllerBase
             EndDateTime = request.EndDateTime,
             LastBookingDate = request.LastBookingDate,
             Duration = request.Duration ?? string.Empty,
-            TotalSeats = request.TotalSeats,
+            TotalSeats = request.IsUnlimitedSeats ? 0 : request.TotalSeats,
+            IsUnlimitedSeats = request.IsUnlimitedSeats,
             BookedSeats = 0,
             FoodInfo = request.FoodInfo ?? "With Food and Snacks",
             PickupDrop = request.PickupDrop ?? "Available with extra charges",
@@ -759,7 +764,8 @@ public class TripsController : ControllerBase
             trip.LastBookingDate = request.LastBookingDate.Value;
         }
         trip.Duration = request.Duration ?? trip.Duration;
-        trip.TotalSeats = request.TotalSeats;
+        trip.TotalSeats = request.IsUnlimitedSeats ? 0 : request.TotalSeats;
+        trip.IsUnlimitedSeats = request.IsUnlimitedSeats;
         trip.FoodInfo = request.FoodInfo ?? trip.FoodInfo;
         trip.PickupDrop = request.PickupDrop ?? trip.PickupDrop;
         trip.AdultPrice = request.AdultPrice;
@@ -913,7 +919,7 @@ public class TripsController : ControllerBase
         if (string.IsNullOrWhiteSpace(trip.Origin)) missing.Add("Origin");
         if (string.IsNullOrWhiteSpace(trip.Destination)) missing.Add("Destination");
         if (trip.EndDateTime <= trip.StartDateTime) missing.Add("Valid Start & End Dates");
-        if (trip.TotalSeats <= 0) missing.Add("Total Seats (> 0)");
+        if (!trip.IsUnlimitedSeats && trip.TotalSeats <= 0) missing.Add("Total Seats (> 0)");
         if (trip.AdultPrice <= 0) missing.Add("Adult Selling Price (> 0)");
         if (!trip.Days.Any() && !trip.Schedules.Any()) missing.Add("At least 1 Itinerary Day or Schedule");
 
@@ -992,6 +998,11 @@ public class TripsController : ControllerBase
 
         if (Enum.TryParse<TripStatus>(request.Status, true, out var newStatus))
         {
+            if (trip.Status == TripStatus.Active && newStatus == TripStatus.Canceled)
+            {
+                return BadRequest(new { message = "Active trips cannot be canceled once the journey has started." });
+            }
+
             if (newStatus == TripStatus.Active)
             {
                 var businessToday = DateTime.Now.Date;
@@ -1395,24 +1406,14 @@ public class TripsController : ControllerBase
             return NotFound(new { message = "Trip not found." });
         }
 
-        if (trip.BookedSeats >= trip.TotalSeats)
+        if (trip.Status != TripStatus.Upcoming)
         {
-            return BadRequest(new { message = $"Trip is at full capacity ({trip.TotalSeats} seats booked). Cannot add more travellers." });
+            return BadRequest(new { message = $"Travellers can only be added to Upcoming trips. Current status: {trip.Status}." });
         }
 
-        var originCity = (trip.Origin ?? string.Empty).Split(',')[0].Trim();
-        if (!string.IsNullOrWhiteSpace(originCity))
+        if (!trip.IsUnlimitedSeats && trip.BookedSeats >= trip.TotalSeats)
         {
-            if (!string.IsNullOrWhiteSpace(request.PickupLocation) &&
-                !request.PickupLocation.Contains(originCity, StringComparison.OrdinalIgnoreCase))
-            {
-                return BadRequest(new { message = $"Pickup location must be inside {originCity}. Outside locations are not allowed." });
-            }
-            if (!string.IsNullOrWhiteSpace(request.DropLocation) &&
-                !request.DropLocation.Contains(originCity, StringComparison.OrdinalIgnoreCase))
-            {
-                return BadRequest(new { message = $"Drop location must be inside {originCity}. Outside locations are not allowed." });
-            }
+            return BadRequest(new { message = $"Trip is at full capacity ({trip.TotalSeats} seats booked). Cannot add more travellers." });
         }
 
         var age = request.Age.GetValueOrDefault(28);

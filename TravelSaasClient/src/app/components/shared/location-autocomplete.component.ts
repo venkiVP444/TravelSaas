@@ -239,13 +239,7 @@ export class LocationAutocompleteComponent implements OnDestroy {
   }
 
   onBlur() {
-    setTimeout(() => {
-      if (this.restrictToOrigin && this.value.trim() && !isPlaceInsideOrigin(this.value, this.restrictToOrigin)) {
-        this.errorMsg = `Location must be inside ${this.originCityLabel()}. Outside locations are not allowed.`;
-        this.validChange.emit(false);
-        this.cdr.markForCheck();
-      }
-    }, 150);
+    // No global origin restriction on blur
   }
 
   onTextChange(next: string) {
@@ -271,11 +265,7 @@ export class LocationAutocompleteComponent implements OnDestroy {
     this.cdr.markForCheck();
 
     this.timer = setTimeout(() => {
-      const biasVal = (this.restrictToOrigin || this.bias || '').trim();
-      const q = biasVal && !trimmed.toLowerCase().includes(biasVal.split(',')[0].trim().toLowerCase())
-        ? `${trimmed} ${biasVal.split(',')[0].trim()}`
-        : trimmed;
-      this.api.autocompletePlaces(q).subscribe({
+      this.api.autocompletePlaces(trimmed).subscribe({
         next: res => {
           this.suggestions = res?.suggestions || [];
           this.searched = true;
@@ -295,14 +285,6 @@ export class LocationAutocompleteComponent implements OnDestroy {
 
   selectSuggestion(s: PlaceSuggestion) {
     const apply = (resolved: PlaceSuggestion) => {
-      if (this.restrictToOrigin && !isPlaceInsideOrigin(resolved, this.restrictToOrigin)) {
-        this.errorMsg = `Location must be inside ${this.originCityLabel()}. Outside locations are not allowed.`;
-        this.validChange.emit(false);
-        this.dropdownOpen = false;
-        this.cdr.markForCheck();
-        return;
-      }
-
       const displayVal = resolved.placeName || resolved.formattedAddress;
       this.value = this.showChipOnSelect ? (resolved.formattedAddress || resolved.placeName) : displayVal;
       if (this.showChipOnSelect) {

@@ -18,7 +18,8 @@ public record TripListDto(
     decimal AdultPrice,
     decimal ChildPrice,
     bool IsPublished,
-    string? PublicSlug
+    string? PublicSlug,
+    bool IsUnlimitedSeats = false
 );
 
 public record TripDetailDto(
@@ -66,7 +67,8 @@ public record TripDetailDto(
     List<TripExpenseDto>? Expenses = null,
     decimal ActualCollected = 0,
     decimal ActualExpenses = 0,
-    decimal ActualProfit = 0
+    decimal ActualProfit = 0,
+    bool IsUnlimitedSeats = false
 );
 
 public record TripItineraryDayDto(
@@ -113,7 +115,8 @@ public record TripTravellerDto(
     string PricingTier = "Adult",
     string BookingStatus = "Confirmed",
     decimal TotalAmount = 0,
-    string? Notes = null
+    string? Notes = null,
+    Guid? BookingRequestId = null
 );
 
 public record TripTeamMemberDto(
@@ -171,7 +174,8 @@ public record CreateTripRequest(
     List<Guid>? AssignedResourceIds,
     List<CreateDayItemRequest>? Days,
     List<CreateScheduleItemRequest>? Schedules,
-    DateTime? LastBookingDate = null
+    DateTime? LastBookingDate = null,
+    bool IsUnlimitedSeats = false
 );
 
 public record CreateDayItemRequest(
@@ -363,7 +367,8 @@ public record PublicTripDto(
     DateTime? LastBookingDate = null,
     string Status = "Upcoming",
     bool IsBookingOpen = true,
-    string? BookingCutoffReason = null
+    string? BookingCutoffReason = null,
+    bool IsUnlimitedSeats = false
 );
 
 public record PublicTripScheduleDto(

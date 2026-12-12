@@ -52,7 +52,6 @@ import { ValidDateDirective } from '../../directives/valid-date.directive';
               <div class="bulk-actions">
                 <button class="btn btn-secondary btn-sm" (click)="bulkUpdateStatus('Active')">Mark Active</button>
                 <button class="btn btn-secondary btn-sm" (click)="bulkUpdateStatus('Completed')">Mark Completed</button>
-                <button class="btn btn-danger btn-sm" (click)="bulkArchive()">Archive Selected</button>
               </div>
             </div>
 
@@ -183,8 +182,8 @@ import { ValidDateDirective } from '../../directives/valid-date.directive';
                     </span>
                   </td>
                   <!-- Seats Sub-columns -->
-                  <td class="td-num">{{ trip.totalSeats }}</td>
-                  <td class="td-num available">{{ trip.availableSeats }}</td>
+                  <td class="td-num">{{ trip.isUnlimitedSeats ? 'Unlimited' : trip.totalSeats }}</td>
+                  <td class="td-num available">{{ trip.isUnlimitedSeats ? 'Unlimited' : trip.availableSeats }}</td>
                   <td class="td-num">{{ trip.bookedSeats }}</td>
                   <!-- Amount Sub-columns -->
                   <td class="td-num">₹{{ trip.adultPrice | number }}</td>
@@ -214,12 +213,10 @@ import { ValidDateDirective } from '../../directives/valid-date.directive';
                       >
                         <div class="action-dropdown overlay-menu" (click)="$event.stopPropagation()">
                           <button (click)="closeRowMenu(); viewTrip(trip.id)">👁 View Details</button>
-                          <button *ngIf="trip.tripStatus !== 'Completed'" (click)="closeRowMenu(); editTrip(trip.id)">✎ Edit Trip</button>
+                          <button *ngIf="trip.tripStatus !== 'Completed' && trip.tripStatus !== 'Active'" (click)="closeRowMenu(); editTrip(trip.id)">✎ Edit Trip</button>
                           <button (click)="cloneTrip(trip.id)">📋 Clone Trip</button>
                           <button *ngIf="!trip.isPublished && trip.tripStatus !== 'Completed' && trip.tripStatus !== 'Canceled'" (click)="closeRowMenu(); publishTrip(trip.id)">🌐 Publish / Share</button>
                           <button *ngIf="trip.isPublished" (click)="closeRowMenu(); openPublicPage(trip.publicSlug)">🔗 View Public Page</button>
-                          <button (click)="closeRowMenu(); changeStatus(trip.id)">🔄 Change Status</button>
-                          <button class="delete-btn" (click)="closeRowMenu(); deleteTrip(trip.id)">🗑 Archive</button>
                         </div>
                       </ng-template>
                     </div>
@@ -1135,12 +1132,7 @@ export class TripsListComponent implements OnInit {
 
   cloneTrip(id: string) {
     this.activeMenuId.set(null);
-    this.api.cloneTrip(id).subscribe({
-      next: cloned => {
-        this.toast.success(`Cloned into new draft: ${cloned.name}`);
-        this.loadTrips();
-      }
-    });
+    this.router.navigate(['/trips/create'], { queryParams: { cloneFrom: id } });
   }
 
   publishTrip(id: string) {

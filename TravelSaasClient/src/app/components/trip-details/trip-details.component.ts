@@ -55,7 +55,7 @@ import {
             ✓ Complete Trip
           </button>
           <button
-            *ngIf="trip()?.status === 'Upcoming' || trip()?.status === 'Active'"
+            *ngIf="trip()?.status === 'Upcoming'"
             class="btn btn-outline-danger"
             (click)="requestStatusChange('Canceled', 'Cancel Trip', 'Are you sure you want to cancel this trip? Public booking will be disabled while preserving traveller and payment records.')"
           >
@@ -161,7 +161,7 @@ import {
             </div>
             <div class="metric-item">
               <span class="lbl">Total Seats</span>
-              <strong class="val">{{ trip()?.totalSeats }}</strong>
+              <strong class="val">{{ trip()?.isUnlimitedSeats ? 'Unlimited' : trip()?.totalSeats }}</strong>
             </div>
             <div class="metric-item">
               <span class="lbl">Booked</span>
@@ -169,7 +169,7 @@ import {
             </div>
             <div class="metric-item">
               <span class="lbl">Not Booked</span>
-              <strong class="val text-success">{{ trip()?.availableSeats }}</strong>
+              <strong class="val text-success">{{ trip()?.isUnlimitedSeats ? 'Unlimited' : trip()?.availableSeats }}</strong>
             </div>
           </div>
 
@@ -330,7 +330,11 @@ import {
           <div class="table-section" *ngIf="activeTab === 'travellers'">
             <div class="table-header-flex">
               <h3 class="table-heading">Traveller Details</h3>
-              <button class="btn btn-outline-primary btn-sm" (click)="openAddTravellerModal()">
+              <button
+                *ngIf="trip()?.status === 'Upcoming'"
+                class="btn btn-outline-primary btn-sm"
+                (click)="openAddTravellerModal()"
+              >
                 + Add Traveller
               </button>
             </div>
@@ -338,50 +342,133 @@ import {
             <table class="figma-table">
               <thead>
                 <tr>
-                  <th class="th-check"><input type="checkbox" /></th>
-                  <th>Traveller Name</th>
-                  <th>Age / Gender</th>
+                  <th style="width: 34px;"></th>
+                  <th>Main Traveller</th>
+                  <th>Members</th>
                   <th>Contact</th>
-                  <th>Type</th>
                   <th>Pickup Location</th>
                   <th>Drop Location</th>
+                  <th>Amount (Adult / Child)</th>
                   <th>Payment Status</th>
                   <th>Paid Amount</th>
                   <th>Balance</th>
-                  <th>Food Info</th>
                   <th>Action</th>
                 </tr>
               </thead>
               <tbody>
-                <tr *ngFor="let tr of trip()?.travellers">
-                  <td class="td-check"><input type="checkbox" /></td>
-                  <td class="td-name">{{ tr.travellerName }}</td>
-                  <td>{{ tr.ageGender }}</td>
-                  <td>{{ tr.contact }}</td>
-                  <td><span class="type-pill">{{ tr.type }}</span></td>
-                  <td><span class="loc-truncate" [title]="tr.pickupLocation || ''">{{ tr.pickupLocation || '-' }}</span></td>
-                  <td><span class="loc-truncate" [title]="tr.dropLocation || ''">{{ tr.dropLocation || '-' }}</span></td>
-                  <td>
-                    <span class="badge" [ngClass]="'badge-' + tr.paymentStatus.toLowerCase()">
-                      {{ tr.paymentStatus }}
-                    </span>
-                  </td>
-                  <td>₹{{ tr.paidAmount | number }}</td>
-                  <td>₹{{ tr.balanceAmount | number }}</td>
-                  <td>{{ tr.foodInfo }}</td>
-                  <td>
-                    <div class="row-actions">
+                <ng-container *ngFor="let grp of groupedTravellers()">
+                  <tr class="main-traveller-row" [class.expanded-row]="expandedTravellerGroups[grp.key]" (click)="grp.subTravellers.length > 0 && toggleTravellerGroup(grp.key)" [style.cursor]="grp.subTravellers.length > 0 ? 'pointer' : 'default'">
+                    <td style="width: 42px; text-align: center;">
                       <button
-                        *ngIf="tr.balanceAmount > 0"
-                        class="btn btn-outline-primary btn-xs"
-                        (click)="openRecordPaymentModal(tr)"
-                      >+ Pay</button>
-                      <button class="del-sched-btn" (click)="requestDeleteTraveller(tr.id!)" title="Remove Traveller">✕</button>
-                    </div>
-                  </td>
-                </tr>
+                        *ngIf="grp.subTravellers.length > 0"
+                        type="button"
+                        class="expand-chevron-btn"
+                        [class.expanded]="expandedTravellerGroups[grp.key]"
+                        [attr.aria-label]="expandedTravellerGroups[grp.key] ? 'Collapse family members' : 'Expand family members'"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="9 18 15 12 9 6"></polyline>
+                        </svg>
+                      </button>
+                    </td>
+                    <td>
+                      <div class="traveller-name-stack">
+                        <div class="main-name-cell">
+                          <span class="main-name-text">{{ grp.main.travellerName }}</span>
+                          <span class="type-pill">{{ grp.main.type }}</span>
+                        </div>
+                        <div class="sub-meta-line">
+                          <span>{{ grp.main.ageGender }}</span>
+                          <span class="sub-sep">•</span>
+                          <span>{{ grp.main.pricingTier }}</span>
+                          <span class="sub-sep">•</span>
+                          <span>{{ grp.main.foodInfo }}</span>
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="members-pill">
+                        <strong>{{ grp.totalMembers }}</strong>
+                        <span class="sub-text">({{ grp.adultCount }}A / {{ grp.childCount }}C)</span>
+                      </div>
+                    </td>
+                    <td style="white-space: nowrap;">{{ grp.main.contact }}</td>
+                    <td><span class="loc-truncate" [title]="grp.main.pickupLocation || ''">{{ grp.main.pickupLocation || '-' }}</span></td>
+                    <td><span class="loc-truncate" [title]="grp.main.dropLocation || ''">{{ grp.main.dropLocation || '-' }}</span></td>
+                    <td>
+                      <strong>₹{{ grp.groupTotalAmount | number }}</strong>
+                      <div class="sub-text" style="font-size: 0.72rem; white-space: nowrap;">
+                        <span *ngIf="grp.adultCount > 0">A: ₹{{ grp.adultTotal | number }}</span>
+                        <span *ngIf="grp.adultCount > 0 && grp.childCount > 0"> · </span>
+                        <span *ngIf="grp.childCount > 0">C: ₹{{ grp.childTotal | number }}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <span class="badge" [ngClass]="'badge-' + grp.groupPaymentStatus.toLowerCase()">
+                        {{ grp.groupPaymentStatus }}
+                      </span>
+                    </td>
+                    <td style="white-space: nowrap;">₹{{ grp.groupPaidAmount | number }}</td>
+                    <td style="white-space: nowrap;">₹{{ grp.groupBalanceAmount | number }}</td>
+                    <td (click)="$event.stopPropagation()">
+                      <div class="row-actions">
+                        <button
+                          *ngIf="grp.groupBalanceAmount > 0"
+                          class="btn btn-outline-primary btn-xs pay-btn-nowrap"
+                          (click)="openGroupPaymentModal(grp)"
+                        >+ Pay</button>
+                        <button
+                          *ngIf="grp.subTravellers.length === 0"
+                          class="del-sched-btn"
+                          (click)="requestDeleteTraveller(grp.main.id!)"
+                          title="Remove Traveller"
+                        >✕</button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <!-- Expanded Sub-Travellers List (Clean Indented Child Rows) -->
+                  <ng-container *ngIf="expandedTravellerGroups[grp.key] && grp.subTravellers.length > 0">
+                    <tr *ngFor="let m of grp.subTravellers" class="sub-traveller-child-row">
+                      <td class="sub-branch-cell">
+                        <svg class="sub-branch-svg" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M4 2v7a2 2 0 0 0 2 2h7"></path>
+                          <polyline points="10 8 13 11 10 14"></polyline>
+                        </svg>
+                      </td>
+                      <td>
+                        <div class="traveller-name-stack">
+                          <div class="sub-name-cell">
+                            <span class="sub-name-text">{{ m.travellerName }}</span>
+                            <span class="type-pill">{{ m.type }}</span>
+                          </div>
+                          <div class="sub-meta-line">
+                            <span>{{ m.ageGender }}</span>
+                            <span class="sub-sep">•</span>
+                            <span>{{ m.pricingTier }}</span>
+                            <span class="sub-sep">•</span>
+                            <span>{{ m.foodInfo }}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td><span class="sub-muted-dash">—</span></td>
+                      <td style="white-space: nowrap;"><span class="sub-muted-dash">{{ m.contact || '—' }}</span></td>
+                      <td><span class="loc-truncate sub-muted-dash" [title]="m.pickupLocation || ''">{{ m.pickupLocation || '-' }}</span></td>
+                      <td><span class="loc-truncate sub-muted-dash" [title]="m.dropLocation || ''">{{ m.dropLocation || '-' }}</span></td>
+                      <td>
+                        <span class="sub-unit-amount">₹{{ m.totalAmount | number }}</span>
+                      </td>
+                      <td colspan="3">
+                        <span class="sub-included-text">Included in main payment</span>
+                      </td>
+                      <td style="text-align: right;">
+                        <button class="del-sched-btn" (click)="requestDeleteTraveller(m.id!)" title="Remove Sub Traveller">✕</button>
+                      </td>
+                    </tr>
+                  </ng-container>
+                </ng-container>
                 <tr *ngIf="!trip()?.travellers?.length">
-                  <td colspan="12" class="empty-cell">No travellers registered yet.</td>
+                  <td colspan="11" class="empty-cell">No travellers registered yet.</td>
                 </tr>
               </tbody>
             </table>
@@ -582,27 +669,23 @@ import {
               </div>
             </div>
 
-            <div class="form-row">
+            <div class="form-row" *ngIf="trip()?.pickupDrop !== 'Not Available'">
               <div class="form-field">
-                <label>Pickup Location (Optional, inside {{ trip()?.origin || 'origin' }})</label>
+                <label>Pickup Location (Optional)</label>
                 <app-location-autocomplete
                   [(value)]="newTravellerPickup"
-                  [restrictToOrigin]="trip()?.origin || ''"
-                  [bias]="trip()?.origin || ''"
                   [showChipOnSelect]="true"
                   (validChange)="travellerPickupValid = $event"
-                  placeholder="Search pickup inside {{ trip()?.origin || 'origin' }}..."
+                  placeholder="Search pickup location..."
                 />
               </div>
               <div class="form-field">
-                <label>Drop Location (Optional, inside {{ trip()?.origin || 'origin' }})</label>
+                <label>Drop Location (Optional)</label>
                 <app-location-autocomplete
                   [(value)]="newTravellerDrop"
-                  [restrictToOrigin]="trip()?.origin || ''"
-                  [bias]="trip()?.origin || ''"
                   [showChipOnSelect]="true"
                   (validChange)="travellerDropValid = $event"
-                  placeholder="Search drop inside {{ trip()?.origin || 'origin' }}..."
+                  placeholder="Search drop location..."
                 />
               </div>
             </div>
@@ -1237,6 +1320,138 @@ import {
       cursor: default;
     }
 
+    .expand-chevron-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      border: 1px solid var(--border-color, #2a2a3e);
+      background: rgba(255, 69, 0, 0.08);
+      color: var(--primary, #ff4500);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.18s ease, background 0.15s ease;
+    }
+
+    .expand-chevron-btn svg {
+      transition: transform 0.18s ease;
+    }
+
+    .expand-chevron-btn.expanded {
+      background: var(--primary, #ff4500);
+      border-color: var(--primary, #ff4500);
+      color: #fff;
+    }
+
+    .expand-chevron-btn.expanded svg {
+      transform: rotate(90deg);
+    }
+
+    .main-name-cell {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+
+    .main-name-text {
+      font-weight: 700;
+      color: var(--text-main, #fff);
+    }
+
+    .members-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .pay-btn-nowrap {
+      white-space: nowrap;
+      padding: 5px 12px;
+      font-weight: 700;
+    }
+
+    .main-traveller-row.expanded-row {
+      background: rgba(255, 69, 0, 0.04);
+    }
+
+    .traveller-name-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .sub-muted-dash {
+      color: var(--text-muted);
+      font-size: 0.78rem;
+    }
+
+    .sub-traveller-child-row {
+      background: rgba(148, 163, 184, 0.05);
+      transition: background 0.15s ease;
+    }
+
+    .sub-traveller-child-row:hover {
+      background: rgba(255, 69, 0, 0.04);
+    }
+
+    .sub-traveller-child-row td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border-color, rgba(255, 255, 255, 0.06));
+      font-size: 0.8rem;
+      vertical-align: middle;
+    }
+
+    .sub-branch-cell {
+      text-align: center;
+      border-left: 2px solid var(--primary, #ff4500);
+      color: var(--primary, #ff4500);
+      opacity: 0.85;
+    }
+
+    .sub-branch-svg {
+      display: inline-block;
+      vertical-align: middle;
+    }
+
+    .sub-name-cell {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .sub-name-text {
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .sub-meta-line {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      flex-wrap: wrap;
+    }
+
+    .sub-sep {
+      opacity: 0.45;
+    }
+
+    .sub-unit-amount {
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .sub-included-text {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-style: italic;
+    }
+
     .role-pill, .type-pill {
       background: #1f1f2e;
       padding: 3px 8px;
@@ -1659,16 +1874,6 @@ export class TripDetailsComponent implements OnInit {
     this.newTravellerCountry = 'IN';
     this.newTravellerContact = '';
     this.travellerPhoneError = '';
-    const tripOrigin = this.trip()?.origin || '';
-    const originCity = extractOriginCity(tripOrigin);
-    if (!this.travellerPickupValid || (this.newTravellerPickup.trim() && !isPlaceInsideOrigin(this.newTravellerPickup, tripOrigin))) {
-      this.toast.error(`Pickup Location must be inside ${originCity || 'the trip origin'}. Outside locations are not allowed.`);
-      return;
-    }
-    if (!this.travellerDropValid || (this.newTravellerDrop.trim() && !isPlaceInsideOrigin(this.newTravellerDrop, tripOrigin))) {
-      this.toast.error(`Drop Location must be inside ${originCity || 'the trip origin'}. Outside locations are not allowed.`);
-      return;
-    }
     this.newTravellerPickup = '';
     this.newTravellerDrop = '';
     this.newTravellerPaid = 0;
@@ -1686,16 +1891,6 @@ export class TripDetailsComponent implements OnInit {
       return;
     }
     this.travellerPhoneError = '';
-    const tripOrigin = this.trip()?.origin || '';
-    const originCity = extractOriginCity(tripOrigin);
-    if (!this.travellerPickupValid || (this.newTravellerPickup.trim() && !isPlaceInsideOrigin(this.newTravellerPickup, tripOrigin))) {
-      this.toast.error(`Pickup Location must be inside ${originCity || 'the trip origin'}. Outside locations are not allowed.`);
-      return;
-    }
-    if (!this.travellerDropValid || (this.newTravellerDrop.trim() && !isPlaceInsideOrigin(this.newTravellerDrop, tripOrigin))) {
-      this.toast.error(`Drop Location must be inside ${originCity || 'the trip origin'}. Outside locations are not allowed.`);
-      return;
-    }
 
     const prepared: { fullName: string; dobIso: string; age: number; tier: 'Adult' | 'Child'; food: string; unitPrice: number }[] = [];
     for (let i = 0; i < this.travellerForms.length; i++) {
@@ -1835,7 +2030,89 @@ export class TripDetailsComponent implements OnInit {
     );
   }
 
+  expandedTravellerGroups: Record<string, boolean> = {};
+  selectedTravellerGroup: any = null;
+
+  groupedTravellers() {
+    const list = this.trip()?.travellers || [];
+    const groups: {
+      key: string;
+      main: TripTraveller;
+      members: TripTraveller[];
+      subTravellers: TripTraveller[];
+      totalMembers: number;
+      adultCount: number;
+      childCount: number;
+      adultTotal: number;
+      childTotal: number;
+      groupTotalAmount: number;
+      groupPaidAmount: number;
+      groupBalanceAmount: number;
+      groupPaymentStatus: string;
+    }[] = [];
+
+    const byKey = new Map<string, TripTraveller[]>();
+
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i];
+      const normContact = (t.contact || '').replace(/\s+/g, '').trim();
+      const key = t.bookingRequestId
+        ? `br_${t.bookingRequestId}`
+        : normContact
+          ? `contact_${normContact}`
+          : `solo_${t.id || i}`;
+      if (!byKey.has(key)) byKey.set(key, []);
+      byKey.get(key)!.push(t);
+    }
+
+    byKey.forEach((members, key) => {
+      const main = members.find(m => m.type === 'Main') || members[0];
+      const subTravellers = members.filter(m => m !== main);
+      const adults = members.filter(m => m.pricingTier !== 'Child');
+      const children = members.filter(m => m.pricingTier === 'Child');
+      const adultTotal = adults.reduce((s, m) => s + (m.totalAmount || 0), 0);
+      const childTotal = children.reduce((s, m) => s + (m.totalAmount || 0), 0);
+      const groupTotalAmount = members.reduce((s, m) => s + (m.totalAmount || 0), 0);
+      const groupPaidAmount = members.reduce((s, m) => s + (m.paidAmount || 0), 0);
+      const groupBalanceAmount = Math.max(0, members.reduce((s, m) => s + (m.balanceAmount || 0), 0));
+      const groupPaymentStatus =
+        groupBalanceAmount === 0 && groupTotalAmount > 0 ? 'Paid' : groupPaidAmount > 0 ? 'Partial' : 'Pending';
+
+      groups.push({
+        key,
+        main,
+        members,
+        subTravellers,
+        totalMembers: members.length,
+        adultCount: adults.length,
+        childCount: children.length,
+        adultTotal,
+        childTotal,
+        groupTotalAmount,
+        groupPaidAmount,
+        groupBalanceAmount,
+        groupPaymentStatus
+      });
+    });
+
+    return groups;
+  }
+
+  toggleTravellerGroup(key: string) {
+    this.expandedTravellerGroups[key] = !this.expandedTravellerGroups[key];
+  }
+
+  openGroupPaymentModal(grp: any) {
+    this.selectedTravellerGroup = grp;
+    this.selectedTraveller = grp.main;
+    this.paymentAmount = grp.groupBalanceAmount || 0;
+    this.paymentMode = 'UPI';
+    this.paymentNotes = '';
+    this.showPaymentModal = true;
+  }
+
   openRecordPaymentModal(tr: TripTraveller) {
+    this.selectedTravellerGroup = null;
     this.selectedTraveller = tr;
     this.paymentAmount = tr.balanceAmount || 0;
     this.paymentMode = 'UPI';
@@ -1849,6 +2126,43 @@ export class TripDetailsComponent implements OnInit {
       this.toast.error('Please enter a valid payment amount.');
       return;
     }
+
+    if (this.selectedTravellerGroup) {
+      let remaining = Number(this.paymentAmount);
+      const targets = (this.selectedTravellerGroup.members as TripTraveller[]).filter(m => (m.balanceAmount || 0) > 0 && m.id);
+      if (targets.length === 0) return;
+
+      const allocations: { id: string; amount: number }[] = [];
+      for (let i = 0; i < targets.length && remaining > 0; i++) {
+        const m = targets[i];
+        const amt = i === targets.length - 1 ? remaining : Math.min(remaining, m.balanceAmount || 0);
+        if (amt > 0) {
+          allocations.push({ id: m.id!, amount: amt });
+          remaining -= amt;
+        }
+      }
+
+      let done = 0;
+      allocations.forEach(a => {
+        this.api.recordTravellerPayment(t.id, a.id, {
+          amount: a.amount,
+          paymentMode: this.paymentMode,
+          notes: this.paymentNotes.trim() || undefined
+        }).subscribe({
+          next: () => {
+            done++;
+            if (done === allocations.length) {
+              this.toast.success('Group payment recorded.');
+              this.showPaymentModal = false;
+              this.selectedTravellerGroup = null;
+              this.loadTrip(t.id);
+            }
+          }
+        });
+      });
+      return;
+    }
+
     this.api.recordTravellerPayment(t.id, this.selectedTraveller.id, {
       amount: Number(this.paymentAmount),
       paymentMode: this.paymentMode,
