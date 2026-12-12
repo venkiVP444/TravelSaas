@@ -19,19 +19,25 @@ public class AuthController : ControllerBase
     private readonly ITenantService _tenantService;
     private readonly IAuditLogService _auditLogService;
     private readonly IConfiguration _configuration;
+    private readonly INotificationDispatcher _notifications;
+    private readonly IWebHostEnvironment _env;
 
     public AuthController(
         AppDbContext context,
         IAuthService authService,
         ITenantService tenantService,
         IAuditLogService auditLogService,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        INotificationDispatcher notifications,
+        IWebHostEnvironment env)
     {
         _context = context;
         _authService = authService;
         _tenantService = tenantService;
         _auditLogService = auditLogService;
         _configuration = configuration;
+        _notifications = notifications;
+        _env = env;
     }
 
     [AllowAnonymous]
@@ -59,6 +65,207 @@ public class AuthController : ControllerBase
         var tenantDto = new TenantDto(tenant.Id, tenant.Name, tenant.Slug, tenant.LogoUrl);
 
         return Ok(new LoginResponse(token, userDto, tenantDto));
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("AuthPolicy")]
+    [HttpPost("register")]
+    public async Task<ActionResult<RegisterOrganizationResponse>> RegisterOrganization([FromBody] RegisterOrganizationRequest request)
+    {
+        var orgName = (request.OrganizationName ?? string.Empty).Trim();
+        var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+        var fullName = (request.FullName ?? string.Empty).Trim();
+        var password = request.Password ?? string.Empty;
+
+        if (string.IsNullOrWhiteSpace(orgName))
+            return BadRequest(new { message = "Organization name is required." });
+        if (string.IsNullOrWhiteSpace(email) || !email.Contains('@') || !email.Contains('.'))
+            return BadRequest(new { message = "A valid email address is required." });
+        if (string.IsNullOrWhiteSpace(fullName))
+            return BadRequest(new { message = "Full name is required." });
+        if (password.Length < 8)
+            return BadRequest(new { message = "Password must be at least 8 characters long." });
+
+        var emailExists = await _context.Users.IgnoreQueryFilters()
+            .AnyAsync(u => u.Email.ToLower() == email);
+        if (emailExists)
+            return Conflict(new { message = "An account with this email already exists." });
+
+        var otpCode = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+        var otpHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(otpCode))).ToLowerInvariant();
+        var expiresAt = DateTime.UtcNow.AddMinutes(10);
+
+        var registration = new Domain.Entities.OrganizationRegistrationOtp
+        {
+            OrganizationName = orgName,
+            GstNumber = string.IsNullOrWhiteSpace(request.GstNumber) ? null : request.GstNumber.Trim().ToUpperInvariant(),
+            Email = email,
+            ContactNo = string.IsNullOrWhiteSpace(request.ContactNo) ? null : request.ContactNo.Trim(),
+            CompanySize = string.IsNullOrWhiteSpace(request.CompanySize) ? null : request.CompanySize.Trim(),
+            FullName = fullName,
+            PasswordHash = _authService.HashPassword(password),
+            OtpHash = otpHash,
+            AttemptCount = 0,
+            ExpiresAt = expiresAt,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _context.OrganizationRegistrationOtps.Add(registration);
+        await _context.SaveChangesAsync();
+
+        try
+        {
+            await _notifications.EnqueueAndDispatchAsync(
+                Guid.Empty,
+                "Email",
+                "RegistrationOtp",
+                email,
+                "V4Journey — Your Verification Code",
+                $"Your V4Journey verification code for {orgName} is <strong>{otpCode}</strong>. It expires in 10 minutes.",
+                $"reg-otp:{registration.Id:N}:init");
+        }
+        catch { /* Outbox or unconfigured local SMTP must not block OTP creation */ }
+
+        return Ok(new RegisterOrganizationResponse(
+            registration.Id,
+            email,
+            expiresAt,
+            "Verification code sent to your email. Please enter the 6-digit OTP to activate your workspace.",
+            _env.IsDevelopment() ? otpCode : null));
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("AuthPolicy")]
+    [HttpPost("register/verify-otp")]
+    public async Task<ActionResult<LoginResponse>> VerifyRegistrationOtp([FromBody] VerifyRegistrationOtpRequest request)
+    {
+        var otp = (request.OtpCode ?? string.Empty).Trim();
+        if (otp.Length != 6 || !otp.All(char.IsDigit))
+            return BadRequest(new { message = "Please enter a valid 6-digit OTP code." });
+
+        var reg = await _context.OrganizationRegistrationOtps
+            .FirstOrDefaultAsync(r => r.Id == request.RegistrationId);
+        if (reg == null)
+            return NotFound(new { message = "Registration request not found." });
+        if (reg.VerifiedAt.HasValue)
+            return Conflict(new { message = "This registration has already been verified. Please sign in." });
+        if (reg.AttemptCount >= 5)
+            return StatusCode(StatusCodes.Status429TooManyRequests, new { message = "Too many invalid OTP attempts. Please resend a new OTP." });
+        if (DateTime.UtcNow > reg.ExpiresAt)
+            return BadRequest(new { message = "OTP has expired. Please request a new code." });
+
+        var candidateHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(otp))).ToLowerInvariant();
+        if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(candidateHash), Encoding.UTF8.GetBytes(reg.OtpHash)))
+        {
+            reg.AttemptCount += 1;
+            await _context.SaveChangesAsync();
+            return BadRequest(new { message = $"Invalid OTP code. {Math.Max(0, 5 - reg.AttemptCount)} attempt(s) remaining." });
+        }
+
+        var emailExists = await _context.Users.IgnoreQueryFilters()
+            .AnyAsync(u => u.Email.ToLower() == reg.Email.ToLower());
+        if (emailExists)
+            return Conflict(new { message = "An account with this email already exists." });
+
+        await using var tx = await _context.Database.BeginTransactionAsync();
+
+        var baseSlug = System.Text.RegularExpressions.Regex.Replace(reg.OrganizationName.ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-');
+        if (string.IsNullOrWhiteSpace(baseSlug)) baseSlug = "org";
+        var slug = $"{baseSlug}-{Guid.NewGuid():N}"[..Math.Min(48, baseSlug.Length + 9)];
+
+        var profileJson = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            gstNumber = reg.GstNumber,
+            contactNo = reg.ContactNo,
+            companySize = reg.CompanySize
+        });
+
+        var tenant = new Domain.Entities.Tenant
+        {
+            Id = Guid.NewGuid(),
+            Name = reg.OrganizationName,
+            Slug = slug,
+            ProfileJson = profileJson,
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow
+        };
+        var user = new Domain.Entities.User
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenant.Id,
+            Email = reg.Email,
+            FullName = reg.FullName,
+            PasswordHash = reg.PasswordHash,
+            Role = "Owner",
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _context.Tenants.Add(tenant);
+        _context.Users.Add(user);
+        _context.ActivityLogs.Add(new Domain.Entities.ActivityLog
+        {
+            TenantId = tenant.Id,
+            UserId = user.Id,
+            UserName = user.FullName,
+            Action = "Register",
+            EntityType = "Tenant",
+            EntityId = tenant.Id,
+            Description = $"Organization '{tenant.Name}' registered and OTP-verified.",
+            Timestamp = DateTime.UtcNow
+        });
+
+        reg.VerifiedAt = DateTime.UtcNow;
+        reg.CreatedTenantId = tenant.Id;
+        reg.CreatedUserId = user.Id;
+
+        await _context.SaveChangesAsync();
+        await tx.CommitAsync();
+
+        var token = _authService.GenerateJwtToken(user);
+        return Ok(new LoginResponse(
+            token,
+            new UserDto(user.Id, user.Email, user.FullName, user.Role),
+            new TenantDto(tenant.Id, tenant.Name, tenant.Slug, tenant.LogoUrl)));
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("AuthPolicy")]
+    [HttpPost("register/resend-otp")]
+    public async Task<ActionResult<RegisterOrganizationResponse>> ResendRegistrationOtp([FromBody] ResendRegistrationOtpRequest request)
+    {
+        var reg = await _context.OrganizationRegistrationOtps
+            .FirstOrDefaultAsync(r => r.Id == request.RegistrationId);
+        if (reg == null)
+            return NotFound(new { message = "Registration request not found." });
+        if (reg.VerifiedAt.HasValue)
+            return Conflict(new { message = "This registration is already verified." });
+
+        var otpCode = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+        reg.OtpHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(otpCode))).ToLowerInvariant();
+        reg.AttemptCount = 0;
+        reg.ExpiresAt = DateTime.UtcNow.AddMinutes(10);
+        await _context.SaveChangesAsync();
+
+        try
+        {
+            await _notifications.EnqueueAndDispatchAsync(
+                Guid.Empty,
+                "Email",
+                "RegistrationOtp",
+                reg.Email,
+                "V4Journey — New Verification Code",
+                $"Your new V4Journey verification code for {reg.OrganizationName} is <strong>{otpCode}</strong>. It expires in 10 minutes.",
+                $"reg-otp:{reg.Id:N}:{DateTime.UtcNow.Ticks}");
+        }
+        catch { }
+
+        return Ok(new RegisterOrganizationResponse(
+            reg.Id,
+            reg.Email,
+            reg.ExpiresAt,
+            "A new 6-digit verification code has been sent.",
+            _env.IsDevelopment() ? otpCode : null));
     }
 
     [Authorize]

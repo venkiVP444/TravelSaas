@@ -41,6 +41,7 @@ public class AppDbContext : DbContext
     public DbSet<NotificationOutbox> NotificationOutbox => Set<NotificationOutbox>();
     public DbSet<UserInvitation> UserInvitations => Set<UserInvitation>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
+    public DbSet<OrganizationRegistrationOtp> OrganizationRegistrationOtps => Set<OrganizationRegistrationOtp>();
 
     public Guid CurrentTenantId => _tenantService.GetCurrentTenantId();
 
@@ -247,6 +248,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<PasswordResetToken>()
             .HasIndex(t => t.TokenHash)
             .IsUnique();
+        modelBuilder.Entity<OrganizationRegistrationOtp>()
+            .HasIndex(r => new { r.Email, r.CreatedAt });
 
         // PostgreSQL JSONB native column types
         if (Database.IsNpgsql())

@@ -509,3 +509,22 @@ public class PasswordResetToken : ITenantScoped
     public DateTime? UsedAt { get; set; }
 }
 
+public class OrganizationRegistrationOtp
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string OrganizationName { get; set; } = string.Empty;
+    public string? GstNumber { get; set; }
+    public string Email { get; set; } = string.Empty;
+    public string? ContactNo { get; set; }
+    public string? CompanySize { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string PasswordHash { get; set; } = string.Empty;
+    public string OtpHash { get; set; } = string.Empty;
+    public int AttemptCount { get; set; } = 0;
+    public DateTime ExpiresAt { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? VerifiedAt { get; set; }
+    public Guid? CreatedTenantId { get; set; }
+    public Guid? CreatedUserId { get; set; }
+}
+

@@ -105,6 +105,36 @@ export class AuthService {
     return this.http.post<{ message: string }>(`${this.authUrl}/password-reset/confirm`, payload);
   }
 
+  registerOrganization(payload: {
+    organizationName: string;
+    gstNumber?: string;
+    email: string;
+    contactNo?: string;
+    companySize?: string;
+    fullName: string;
+    password: string;
+  }): Observable<{ registrationId: string; email: string; expiresAt: string; message: string; devOtpPreview?: string | null }> {
+    return this.http.post<{ registrationId: string; email: string; expiresAt: string; message: string; devOtpPreview?: string | null }>(
+      `${this.authUrl}/register`,
+      payload
+    );
+  }
+
+  verifyRegistrationOtp(payload: { registrationId: string; otpCode: string }): Observable<LoginResponse> {
+    return this.http.post<LoginResponse>(`${this.authUrl}/register/verify-otp`, payload).pipe(
+      tap(res => {
+        this.setSession(res.token, res.user, res.tenant);
+      })
+    );
+  }
+
+  resendRegistrationOtp(registrationId: string): Observable<{ registrationId: string; email: string; expiresAt: string; message: string; devOtpPreview?: string | null }> {
+    return this.http.post<{ registrationId: string; email: string; expiresAt: string; message: string; devOtpPreview?: string | null }>(
+      `${this.authUrl}/register/resend-otp`,
+      { registrationId }
+    );
+  }
+
   logout() {
     localStorage.removeItem(this.TOKEN_KEY);
     localStorage.removeItem(this.USER_KEY);

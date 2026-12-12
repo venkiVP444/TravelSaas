@@ -36,7 +36,7 @@ import {
 
         <div class="header-actions">
           <button
-            *ngIf="trip()?.status === 'Upcoming'"
+            *ngIf="normalizedStatus() === 'upcoming'"
             class="btn btn-success"
             [disabled]="!canStartTrip()"
             [title]="!canStartTrip() ? startTripDisabledHint() : 'Mark this trip as Active and begin operations'"
@@ -44,49 +44,89 @@ import {
           >
             ▶ Start Trip
           </button>
-          <span *ngIf="trip()?.status === 'Upcoming' && !canStartTrip()" class="start-hint-pill">
+          <span *ngIf="normalizedStatus() === 'upcoming' && !canStartTrip()" class="start-hint-pill">
             {{ startTripDisabledHint() }}
           </span>
           <button
-            *ngIf="trip()?.status === 'Active'"
+            *ngIf="normalizedStatus() === 'active'"
             class="btn btn-success"
             (click)="requestStatusChange('Completed', 'Complete Trip', 'Mark this trip as Completed? Public bookings will close while preserving all historical data.')"
           >
             ✓ Complete Trip
           </button>
           <button
-            *ngIf="trip()?.status === 'Upcoming'"
+            *ngIf="normalizedStatus() === 'upcoming'"
             class="btn btn-outline-danger"
             (click)="requestStatusChange('Canceled', 'Cancel Trip', 'Are you sure you want to cancel this trip? Public booking will be disabled while preserving traveller and payment records.')"
           >
             Cancel Trip
           </button>
-          <button *ngIf="trip()?.status !== 'Completed'" class="btn btn-secondary" (click)="editTrip()">✎ Edit</button>
+          <button *ngIf="canEditTrip()" class="btn btn-secondary" (click)="editTrip()">✎ Edit</button>
           <button
-            *ngIf="trip()?.status !== 'Completed' && trip()?.status !== 'Canceled'"
+            *ngIf="canPublishOrShareTrip()"
             class="btn btn-primary"
             (click)="openPublishModal()"
           >
             <span *ngIf="trip()?.isPublished">🌐 Share Public Link</span>
             <span *ngIf="!trip()?.isPublished">🌐 Publish Trip</span>
           </button>
-          <button *ngIf="trip()?.status === 'Completed'" class="btn btn-primary" (click)="requestCloneTrip()">📋 Clone Trip</button>
+          <button *ngIf="normalizedStatus() === 'completed'" class="btn btn-primary" (click)="requestCloneTrip()">📋 Clone Trip</button>
         </div>
       </div>
 
-      <!-- Main Layout: Left Hero & Timeline + Right Metrics & Tables -->
+      <!-- Full-Width Tabbed Workspace (No Left Sidebar — Exactly 4 Tabs) -->
       <div class="details-body">
-        <!-- Left Column: Overview, Hero Image & Journey Timeline -->
-        <div class="left-col">
-          <div class="hero-card">
-            <div class="hero-image-box">
-              <img *ngIf="trip()?.thumbnailUrl" [src]="resolveAssetUrl(trip()?.thumbnailUrl)" alt="Thumbnail" />
+        <!-- Functional Tab Bar (4 Tabs: Overview, Booked Travellers, Team Members, Allocated Resources) -->
+        <div class="tab-bar" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="activeTab === 'overview'"
+            [class.active]="activeTab === 'overview'"
+            (click)="activeTab = 'overview'"
+          >
+            Overview
+          </button>
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="activeTab === 'travellers'"
+            [class.active]="activeTab === 'travellers'"
+            (click)="activeTab = 'travellers'"
+          >
+            Booked Travellers ({{ (trip()?.travellers?.length || 0) + (trip()?.bookingRequests?.length || 0) }})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="activeTab === 'team'"
+            [class.active]="activeTab === 'team'"
+            (click)="activeTab = 'team'"
+          >
+            Team Members ({{ trip()?.teamMembers?.length || 0 }})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="activeTab === 'resources'"
+            [class.active]="activeTab === 'resources'"
+            (click)="activeTab = 'resources'"
+          >
+            Allocated Resources ({{ trip()?.resources?.length || 0 }})
+          </button>
+        </div>
+
+        <!-- Tab 1: Overview (All Trip Hero, Journey, Summary, Pricing, Financials & Expenses) -->
+        <div class="overview-tab-section" *ngIf="activeTab === 'overview'">
+          <!-- A. Trip Overview Header -->
+          <div class="overview-hero-card">
+            <div class="overview-hero-img">
+              <img *ngIf="trip()?.thumbnailUrl" [src]="resolveAssetUrl(trip()?.thumbnailUrl)" alt="Trip cover image" />
               <div *ngIf="!trip()?.thumbnailUrl" class="placeholder-img">
                 <span>🌄</span>
               </div>
             </div>
-
-            <div class="hero-meta">
+            <div class="overview-hero-info">
               <div class="code-category-row">
                 <span class="trip-code">( {{ trip()?.tripCode }} )</span>
                 <span class="trip-category">{{ trip()?.category }}</span>
@@ -94,54 +134,27 @@ import {
                   {{ trip()?.status }}
                 </span>
               </div>
-
               <h2 class="trip-title">{{ trip()?.name }}</h2>
-
               <div class="trip-dates-row">
-                <span>{{ trip()?.startDateTime | date:'dd MMM yyyy' }} - {{ trip()?.endDateTime | date:'dd MMM yyyy' }}</span>
+                <span>{{ trip()?.startDateTime | date:'dd MMM yyyy' }} – {{ trip()?.endDateTime | date:'dd MMM yyyy' }}</span>
                 <span class="duration-tag">{{ trip()?.duration }}</span>
               </div>
+              <p class="trip-desc" *ngIf="trip()?.description">{{ trip()?.description }}</p>
 
-              <p class="trip-desc" *ngIf="trip()?.description">
-                {{ trip()?.description }}
-              </p>
-            </div>
-
-            <!-- Trip Journey Progress -->
-            <div class="journey-progress-box">
-              <div class="progress-labels">
-                <span class="progress-title">Trip Journey</span>
-                <span class="progress-pct">{{ progressPercent() }}%</span>
-              </div>
-              <div class="progress-track">
-                <div class="progress-fill" [style.width.%]="progressPercent()"></div>
-              </div>
-            </div>
-
-            <!-- Vertical Timeline / Itinerary -->
-            <div class="timeline-box">
-              <h3 class="timeline-title">Journey Schedule</h3>
-
-              <div class="timeline-tree">
-                <div *ngFor="let sched of trip()?.schedules; let idx = index" class="timeline-node">
-                  <div class="node-marker">
-                    <span class="marker-dot"></span>
-                    <span class="marker-line" *ngIf="idx < (trip()?.schedules?.length || 0) - 1"></span>
-                  </div>
-                  <div class="node-content">
-                    <span class="node-time">Day {{ sched.dayNumber }} • {{ sched.timeString }}</span>
-                    <strong class="node-act">{{ sched.activity }}</strong>
-                    <span class="node-loc" *ngIf="sched.location">📍 {{ sched.location }}</span>
-                  </div>
+              <!-- B. Trip Journey Progress -->
+              <div class="journey-progress-box">
+                <div class="progress-labels">
+                  <span class="progress-title">Trip Journey</span>
+                  <span class="progress-pct">{{ progressPercent() }}%</span>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill" [style.width.%]="progressPercent()"></div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <!-- Right Column: Metrics & Dynamic Tables -->
-        <div class="right-col">
-          <!-- Top Horizontal Metrics Bar matching Figma -->
+          <!-- C. Booking & Seat Summary -->
           <div class="summary-bar">
             <div class="metric-item">
               <span class="lbl">Pickup and Drop</span>
@@ -173,10 +186,10 @@ import {
             </div>
           </div>
 
-          <!-- Secondary Metric Cards Row matching Figma -->
+          <!-- D. Pricing & Food Information + E. Financial Summary -->
           <div class="metrics-cards-row">
             <div class="m-card">
-              <span class="m-lbl">Booked Travelers</span>
+              <span class="m-lbl">Booked Travellers</span>
               <strong class="m-val">{{ trip()?.bookedSeats }} ({{ travellerBreakdown() }})</strong>
             </div>
             <div class="m-card">
@@ -184,152 +197,164 @@ import {
               <strong class="m-val">{{ trip()?.foodInfo }}</strong>
             </div>
             <div class="m-card">
-              <span class="m-lbl">Price /Adult</span>
+              <span class="m-lbl">Price / Adult</span>
               <strong class="m-val">₹{{ trip()?.adultPrice | number }}</strong>
             </div>
             <div class="m-card">
-              <span class="m-lbl">Price /Child</span>
+              <span class="m-lbl">Price / Child</span>
               <strong class="m-val">₹{{ trip()?.childPrice | number }}</strong>
             </div>
+
+            <!-- Income -->
             <div class="m-card financial-card">
               <div class="fin-header">
                 <span class="m-lbl">Income</span>
-                <button class="eye-btn" (click)="toggleFinVisibility()">👁</button>
+                <button
+                  type="button"
+                  class="eye-btn"
+                  (click)="toggleFinVisibility()"
+                  [attr.aria-label]="showFinancials ? 'Hide financial values' : 'Show financial values'"
+                >
+                  <svg *ngIf="!showFinancials" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                  <svg *ngIf="showFinancials" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                  </svg>
+                </button>
               </div>
-              <strong class="m-val text-success">
-                {{ showFinancials ? ('₹' + (trip()?.totalIncome | number)) : '******' }}
+              <strong class="m-val fin-amount text-success">
+                {{ showFinancials ? ('₹' + (trip()?.totalIncome | number)) : '••••••' }}
               </strong>
             </div>
+
+            <!-- Expenses -->
             <div class="m-card financial-card">
               <div class="fin-header">
                 <span class="m-lbl">Expenses</span>
+                <button
+                  type="button"
+                  class="eye-btn"
+                  (click)="toggleFinVisibility()"
+                  [attr.aria-label]="showFinancials ? 'Hide financial values' : 'Show financial values'"
+                >
+                  <svg *ngIf="!showFinancials" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                  <svg *ngIf="showFinancials" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                  </svg>
+                </button>
               </div>
-              <strong class="m-val text-warning">
-                {{ showFinancials ? ('₹' + (trip()?.totalExpenses | number)) : '******' }}
+              <strong class="m-val fin-amount text-warning">
+                {{ showFinancials ? ('₹' + (trip()?.totalExpenses | number)) : '••••••' }}
               </strong>
             </div>
+
+            <!-- Profit -->
             <div class="m-card financial-card">
               <div class="fin-header">
                 <span class="m-lbl">Profit</span>
+                <button
+                  type="button"
+                  class="eye-btn"
+                  (click)="toggleFinVisibility()"
+                  [attr.aria-label]="showFinancials ? 'Hide financial values' : 'Show financial values'"
+                >
+                  <svg *ngIf="!showFinancials" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                  <svg *ngIf="showFinancials" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                  </svg>
+                </button>
               </div>
-              <strong class="m-val text-primary">
-                {{ showFinancials ? ('₹' + (trip()?.totalProfit | number)) : '*****' }}
+              <strong class="m-val fin-amount text-primary">
+                {{ showFinancials ? ('₹' + (trip()?.totalProfit | number)) : '••••••' }}
               </strong>
             </div>
           </div>
 
-          <!-- Functional Tab Bar -->
-          <div class="tab-bar">
-            <button [class.active]="activeTab === 'bookings'" (click)="activeTab = 'bookings'">
-              Booking History ({{ trip()?.bookingRequests?.length || 0 }})
-            </button>
-            <button [class.active]="activeTab === 'travellers'" (click)="activeTab = 'travellers'">
-              Traveller Details ({{ trip()?.travellers?.length || 0 }})
-            </button>
-            <button [class.active]="activeTab === 'team'" (click)="activeTab = 'team'">
-              Team Members ({{ trip()?.teamMembers?.length || 0 }})
-            </button>
-            <button [class.active]="activeTab === 'resources'" (click)="activeTab = 'resources'">
-              Allocated Resources ({{ trip()?.resources?.length || 0 }})
-            </button>
-            <button [class.active]="activeTab === 'expenses'" (click)="activeTab = 'expenses'">
-              Expenses ({{ trip()?.expenses?.length || 0 }})
-            </button>
-          </div>
-
-          <!-- Tab 0: Booking Requests Queue -->
-          <div class="table-section" *ngIf="activeTab === 'bookings'">
+          <!-- Journey Schedule / Day-wise Itinerary -->
+          <div class="table-section overview-schedule-card">
             <div class="table-header-flex">
-              <h3 class="table-heading">Public Booking &amp; Inquiry Requests</h3>
-              <span class="capacity-pill">
-                {{ trip()?.availableSeats }} of {{ trip()?.totalSeats }} seats available
-              </span>
+              <h3 class="table-heading">Journey Schedule</h3>
+              <span class="capacity-pill">{{ trip()?.schedules?.length || 0 }} scheduled item(s)</span>
             </div>
-
-            <table class="figma-table">
-              <thead>
-                <tr>
-                  <th>Customer</th>
-                  <th>Phone / Email</th>
-                  <th>Seats (A / C)</th>
-                  <th>Pickup</th>
-                  <th>Food</th>
-                  <th>Status</th>
-                  <th>Booked On</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr *ngFor="let b of trip()?.bookingRequests">
-                  <td class="td-name">{{ b.customerName }}</td>
-                  <td>{{ b.phone }} <span *ngIf="b.email" class="sub-text">{{ b.email }}</span></td>
-                  <td>{{ b.totalRequestedSeats }} ({{ b.adultCount }}A / {{ b.childCount }}C)</td>
-                  <td><span class="loc-truncate" [title]="b.pickupLocation || ''">{{ b.pickupLocation || '-' }}</span></td>
-                  <td>{{ b.foodPreference }}</td>
-                  <td>
-                    <span class="badge" [ngClass]="'badge-' + b.status.toLowerCase()">{{ b.status }}</span>
-                  </td>
-                  <td>{{ b.createdAt | date:'dd MMM, HH:mm' }}</td>
-                </tr>
-                <tr *ngIf="!trip()?.bookingRequests?.length">
-                  <td colspan="7" class="empty-cell">No public bookings received yet.</td>
-                </tr>
-              </tbody>
-            </table>
+            <div class="timeline-tree overview-timeline-grid" *ngIf="trip()?.schedules?.length; else noSchedTpl">
+              <div *ngFor="let sched of trip()?.schedules; let idx = index" class="timeline-node">
+                <div class="node-marker">
+                  <span class="marker-dot"></span>
+                  <span class="marker-line" *ngIf="idx < (trip()?.schedules?.length || 0) - 1"></span>
+                </div>
+                <div class="node-content">
+                  <span class="node-time">Day {{ sched.dayNumber }} • {{ sched.timeString }}</span>
+                  <strong class="node-act">{{ sched.activity }}</strong>
+                  <span class="node-loc" *ngIf="sched.location">📍 {{ sched.location }}</span>
+                </div>
+              </div>
+            </div>
+            <ng-template #noSchedTpl>
+              <div class="empty-cell">No itinerary schedule added yet.</div>
+            </ng-template>
           </div>
 
-          <!-- Tab 1: Team Members Detail Table -->
-          <div class="table-section" *ngIf="activeTab === 'team'">
+          <!-- Operational Trip Expenses (preserved inside Overview) -->
+          <div class="table-section">
             <div class="table-header-flex">
-              <h3 class="table-heading">Team Members Detail</h3>
-              <button class="btn btn-outline-primary btn-sm" (click)="openAssignTeamModal()">
-                + Assign Team Member
+              <h3 class="table-heading">Operational Trip Expenses ({{ trip()?.expenses?.length || 0 }})</h3>
+              <button class="btn btn-outline-primary btn-sm" (click)="openAddExpenseModal()">
+                + Record Expense
               </button>
             </div>
 
             <table class="figma-table">
               <thead>
                 <tr>
-                  <th class="th-check"><input type="checkbox" /></th>
-                  <th>Member ID</th>
-                  <th>Name</th>
-                  <th>Contact</th>
-                  <th>Role</th>
-                  <th>Age/Gender</th>
-                  <th>License No.</th>
-                  <th>Work Type</th>
-                  <th>Food Info</th>
+                  <th>Category</th>
+                  <th>Title</th>
+                  <th>Vendor / Payee</th>
+                  <th>Date</th>
+                  <th>Amount</th>
+                  <th>Notes</th>
                   <th>Action</th>
                 </tr>
               </thead>
               <tbody>
-                <tr *ngFor="let tm of trip()?.teamMembers">
-                  <td class="td-check"><input type="checkbox" /></td>
-                  <td class="td-code">{{ tm.memberCode }}</td>
-                  <td class="td-name">{{ tm.name }}</td>
-                  <td>{{ tm.contact }}</td>
-                  <td><span class="role-pill">{{ tm.role }}</span></td>
-                  <td>{{ tm.ageGender }}</td>
-                  <td>{{ tm.licenseNo || '-' }}</td>
-                  <td>{{ tm.workType }}</td>
-                  <td>{{ tm.foodInfo }}</td>
+                <tr *ngFor="let exp of trip()?.expenses">
+                  <td><span class="role-pill">{{ exp.category }}</span></td>
+                  <td class="td-name">{{ exp.title }}</td>
+                  <td>{{ exp.vendorOrPayee || '-' }}</td>
+                  <td>{{ exp.expenseDate | date:'dd MMM yyyy' }}</td>
+                  <td class="text-warning">{{ showFinancials ? ('₹' + (exp.amount | number)) : '••••••' }}</td>
+                  <td>{{ exp.notes || '-' }}</td>
                   <td>
-                    <div class="row-actions">
-                      <a [routerLink]="['/team', tm.memberId]" class="link-view">View</a>
-                      <button class="del-sched-btn" (click)="requestUnassignTeam(tm.id!)" title="Unassign">✕</button>
-                    </div>
+                    <button class="del-sched-btn" (click)="openEditExpenseModal(exp)" title="Edit Expense">✎</button>
+                    <button class="del-sched-btn" (click)="requestDeleteExpense(exp.id)" title="Delete Expense">✕</button>
                   </td>
                 </tr>
-                <tr *ngIf="!trip()?.teamMembers?.length">
-                  <td colspan="10" class="empty-cell">No team members assigned to this trip yet.</td>
+                <tr *ngIf="!trip()?.expenses?.length">
+                  <td colspan="7" class="empty-cell">No operational expenses recorded yet.</td>
                 </tr>
               </tbody>
             </table>
           </div>
+        </div>
 
-          <!-- Tab 2: Traveller Details Table -->
-          <div class="table-section" *ngIf="activeTab === 'travellers'">
+        <!-- Tab 2: Booked Travellers (Combined Traveller Details + Booking History) -->
+        <ng-container *ngIf="activeTab === 'travellers'">
+          <div class="table-section">
             <div class="table-header-flex">
-              <h3 class="table-heading">Traveller Details</h3>
+              <h3 class="table-heading">Traveller Details ({{ trip()?.travellers?.length || 0 }})</h3>
               <button
                 *ngIf="trip()?.status === 'Upcoming'"
                 class="btn btn-outline-primary btn-sm"
@@ -474,92 +499,139 @@ import {
             </table>
           </div>
 
-          <!-- Tab 3: Allocated Resources Table -->
-          <div class="table-section" *ngIf="activeTab === 'resources'">
+          <div class="table-section" style="margin-top: 20px;">
             <div class="table-header-flex">
-              <h3 class="table-heading">Allocated Vehicles, Hotels & Partners</h3>
-              <button class="btn btn-outline-primary btn-sm" (click)="openAssignResourceModal()">
-                + Allocate Resource
-              </button>
+              <h3 class="table-heading">Public Booking &amp; Inquiry Requests ({{ trip()?.bookingRequests?.length || 0 }})</h3>
+              <span class="capacity-pill">
+                {{ trip()?.availableSeats }} of {{ trip()?.totalSeats }} seats available
+              </span>
             </div>
 
             <table class="figma-table">
               <thead>
                 <tr>
-                  <th>Day / Time</th>
-                  <th>Resource Code</th>
-                  <th>Name</th>
-                  <th>Type</th>
-                  <th>Ownership</th>
-                  <th>Vendor / Contact</th>
-                  <th>Notes</th>
-                  <th>Action</th>
+                  <th>Customer</th>
+                  <th>Phone / Email</th>
+                  <th>Seats (A / C)</th>
+                  <th>Pickup</th>
+                  <th>Food</th>
+                  <th>Status</th>
+                  <th>Booked On</th>
                 </tr>
               </thead>
               <tbody>
-                <tr *ngFor="let res of trip()?.resources">
-                  <td>Day {{ res.dayNumber || 1 }} <span *ngIf="res.timeString">• {{ res.timeString }}</span></td>
-                  <td class="td-code">{{ res.resourceCode }}</td>
-                  <td class="td-name">{{ res.name }}</td>
-                  <td>{{ res.resourceType }}</td>
+                <tr *ngFor="let b of trip()?.bookingRequests">
+                  <td class="td-name">{{ b.customerName }}</td>
+                  <td>{{ b.phone }} <span *ngIf="b.email" class="sub-text">{{ b.email }}</span></td>
+                  <td>{{ b.totalRequestedSeats }} ({{ b.adultCount }}A / {{ b.childCount }}C)</td>
+                  <td><span class="loc-truncate" [title]="b.pickupLocation || ''">{{ b.pickupLocation || '-' }}</span></td>
+                  <td>{{ b.foodPreference }}</td>
                   <td>
-                    <span class="badge" [ngClass]="'badge-' + res.ownership.toLowerCase()">
-                      {{ res.ownership }}
-                    </span>
+                    <span class="badge" [ngClass]="'badge-' + b.status.toLowerCase()">{{ b.status }}</span>
                   </td>
-                  <td>{{ res.partnerName || '-' }} <span *ngIf="res.contactNo" class="sub-text">{{ res.contactNo }}</span></td>
-                  <td>{{ res.notes || '-' }}</td>
-                  <td>
-                    <button class="del-sched-btn" (click)="requestUnassignResource(res.id!)" title="Remove Allocation">✕</button>
-                  </td>
+                  <td>{{ b.createdAt | date:'dd MMM, HH:mm' }}</td>
                 </tr>
-                <tr *ngIf="!trip()?.resources?.length">
-                  <td colspan="8" class="empty-cell">No resources allocated to this trip yet.</td>
+                <tr *ngIf="!trip()?.bookingRequests?.length">
+                  <td colspan="7" class="empty-cell">No public bookings received yet.</td>
                 </tr>
               </tbody>
             </table>
           </div>
+        </ng-container>
 
-          <!-- Tab 4: Trip Expenses -->
-          <div class="table-section" *ngIf="activeTab === 'expenses'">
-            <div class="table-header-flex">
-              <h3 class="table-heading">Operational Trip Expenses</h3>
-              <button class="btn btn-outline-primary btn-sm" (click)="openAddExpenseModal()">
-                + Record Expense
-              </button>
-            </div>
-
-            <table class="figma-table">
-              <thead>
-                <tr>
-                  <th>Category</th>
-                  <th>Title</th>
-                  <th>Vendor / Payee</th>
-                  <th>Date</th>
-                  <th>Amount</th>
-                  <th>Notes</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr *ngFor="let exp of trip()?.expenses">
-                  <td><span class="role-pill">{{ exp.category }}</span></td>
-                  <td class="td-name">{{ exp.title }}</td>
-                  <td>{{ exp.vendorOrPayee || '-' }}</td>
-                  <td>{{ exp.expenseDate | date:'dd MMM yyyy' }}</td>
-                  <td class="text-warning">₹{{ exp.amount | number }}</td>
-                  <td>{{ exp.notes || '-' }}</td>
-                  <td>
-                    <button class="del-sched-btn" (click)="openEditExpenseModal(exp)" title="Edit Expense">✎</button>
-                    <button class="del-sched-btn" (click)="requestDeleteExpense(exp.id)" title="Delete Expense">✕</button>
-                  </td>
-                </tr>
-                <tr *ngIf="!trip()?.expenses?.length">
-                  <td colspan="7" class="empty-cell">No operational expenses recorded yet.</td>
-                </tr>
-              </tbody>
-            </table>
+        <!-- Tab 3: Team Members Detail Table -->
+        <div class="table-section" *ngIf="activeTab === 'team'">
+          <div class="table-header-flex">
+            <h3 class="table-heading">Team Members Detail</h3>
+            <button class="btn btn-outline-primary btn-sm" (click)="openAssignTeamModal()">
+              + Assign Team Member
+            </button>
           </div>
+
+          <table class="figma-table">
+            <thead>
+              <tr>
+                <th class="th-check"><input type="checkbox" /></th>
+                <th>Member ID</th>
+                <th>Name</th>
+                <th>Contact</th>
+                <th>Role</th>
+                <th>Age/Gender</th>
+                <th>License No.</th>
+                <th>Work Type</th>
+                <th>Food Info</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let tm of trip()?.teamMembers">
+                <td class="td-check"><input type="checkbox" /></td>
+                <td class="td-code">{{ tm.memberCode }}</td>
+                <td class="td-name">{{ tm.name }}</td>
+                <td>{{ tm.contact }}</td>
+                <td><span class="role-pill">{{ tm.role }}</span></td>
+                <td>{{ tm.ageGender }}</td>
+                <td>{{ tm.licenseNo || '-' }}</td>
+                <td>{{ tm.workType }}</td>
+                <td>{{ tm.foodInfo }}</td>
+                <td>
+                  <div class="row-actions">
+                    <a [routerLink]="['/team', tm.memberId]" class="link-view">View</a>
+                    <button class="del-sched-btn" (click)="requestUnassignTeam(tm.id!)" title="Unassign">✕</button>
+                  </div>
+                </td>
+              </tr>
+              <tr *ngIf="!trip()?.teamMembers?.length">
+                <td colspan="10" class="empty-cell">No team members assigned to this trip yet.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Tab 4: Allocated Resources Table -->
+        <div class="table-section" *ngIf="activeTab === 'resources'">
+          <div class="table-header-flex">
+            <h3 class="table-heading">Allocated Vehicles, Hotels &amp; Partners</h3>
+            <button class="btn btn-outline-primary btn-sm" (click)="openAssignResourceModal()">
+              + Allocate Resource
+            </button>
+          </div>
+
+          <table class="figma-table">
+            <thead>
+              <tr>
+                <th>Day / Time</th>
+                <th>Resource Code</th>
+                <th>Name</th>
+                <th>Type</th>
+                <th>Ownership</th>
+                <th>Vendor / Contact</th>
+                <th>Notes</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let res of trip()?.resources">
+                <td>Day {{ res.dayNumber || 1 }} <span *ngIf="res.timeString">• {{ res.timeString }}</span></td>
+                <td class="td-code">{{ res.resourceCode }}</td>
+                <td class="td-name">{{ res.name }}</td>
+                <td>{{ res.resourceType }}</td>
+                <td>
+                  <span class="badge" [ngClass]="'badge-' + res.ownership.toLowerCase()">
+                    {{ res.ownership }}
+                  </span>
+                </td>
+                <td>{{ res.partnerName || '-' }} <span *ngIf="res.contactNo" class="sub-text">{{ res.contactNo }}</span></td>
+                <td>{{ res.notes || '-' }}</td>
+                <td>
+                  <button class="del-sched-btn" (click)="requestUnassignResource(res.id!)" title="Remove Allocation">✕</button>
+                </td>
+              </tr>
+              <tr *ngIf="!trip()?.resources?.length">
+                <td colspan="8" class="empty-cell">No resources allocated to this trip yet.</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
 
@@ -978,10 +1050,97 @@ import {
     }
 
     .details-body {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      width: 100%;
+    }
+
+    .overview-hero-card {
+      background: #14141c;
+      border: 1px solid #232330;
+      border-radius: var(--radius-md);
+      padding: 20px;
       display: grid;
-      grid-template-columns: 360px 1fr;
+      grid-template-columns: 320px minmax(0, 1fr);
       gap: 24px;
-      align-items: flex-start;
+      align-items: center;
+    }
+
+    .overview-hero-img {
+      width: 100%;
+      height: 200px;
+      background: #1b1b26;
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+    }
+
+    .overview-hero-img img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .overview-hero-info {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .overview-schedule-card {
+      padding: 18px 20px;
+    }
+
+    .overview-timeline-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+    }
+
+    .eye-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      border: none;
+      padding: 2px 4px;
+      border-radius: 4px;
+      color: var(--text-dim);
+      cursor: pointer;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    .eye-btn:hover {
+      color: var(--primary);
+      background: rgba(255, 69, 0, 0.08);
+    }
+
+    .fin-amount {
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
+    }
+
+    @media (max-width: 1180px) {
+      .metrics-cards-row {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 900px) {
+      .overview-hero-card {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .metrics-cards-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 540px) {
+      .metrics-cards-row {
+        grid-template-columns: minmax(0, 1fr);
+      }
     }
 
     /* Left Column */
@@ -1230,20 +1389,35 @@ import {
       color: var(--text-dim);
     }
 
+    .overview-tab-section {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
     .tab-bar {
       display: flex;
-      gap: 8px;
+      gap: 6px;
       border-bottom: 1px solid #232330;
       padding-bottom: 2px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+
+    .tab-bar::-webkit-scrollbar {
+      display: none;
     }
 
     .tab-bar button {
-      padding: 10px 18px;
-      font-size: 0.86rem;
+      padding: 10px 16px;
+      font-size: 0.85rem;
       font-weight: 600;
       color: var(--text-muted);
       border-bottom: 2px solid transparent;
       border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .tab-bar button.active {
@@ -1580,7 +1754,7 @@ export class TripDetailsComponent implements OnInit {
   private cdr = inject(ChangeDetectorRef);
 
   trip = signal<TripDetail | null>(null);
-  activeTab = 'team';
+  activeTab = 'overview';
   showFinancials = false;
 
   // Publish Modal
@@ -1678,6 +1852,20 @@ export class TripDetailsComponent implements OnInit {
 
   resolveAssetUrl(url?: string): string {
     return this.api.resolveAssetUrl(url);
+  }
+
+  normalizedStatus(): string {
+    return (this.trip()?.status ?? '').trim().toLowerCase();
+  }
+
+  canEditTrip(): boolean {
+    const status = this.normalizedStatus();
+    return status === 'draft' || status === 'upcoming' || status === 'canceled' || status === 'cancelled';
+  }
+
+  canPublishOrShareTrip(): boolean {
+    const status = this.normalizedStatus();
+    return status === 'draft' || status === 'upcoming';
   }
 
   canStartTrip(): boolean {
