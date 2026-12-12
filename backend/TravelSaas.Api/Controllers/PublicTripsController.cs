@@ -5,6 +5,7 @@ using TravelSaas.Api.Data;
 using TravelSaas.Api.DTOs;
 using TravelSaas.Api.Domain.Entities;
 using TravelSaas.Api.Domain.Enums;
+using TravelSaas.Api.Services;
 
 namespace TravelSaas.Api.Controllers;
 
@@ -16,12 +17,48 @@ public class PublicTripsController : ControllerBase
     private readonly AppDbContext _context;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfiguration _configuration;
+    private readonly IFileStorageService _fileStorage;
 
-    public PublicTripsController(AppDbContext context, IHttpClientFactory httpClientFactory, IConfiguration configuration)
+    public PublicTripsController(
+        AppDbContext context,
+        IHttpClientFactory httpClientFactory,
+        IConfiguration configuration,
+        IFileStorageService fileStorage)
     {
         _context = context;
         _httpClientFactory = httpClientFactory;
         _configuration = configuration;
+        _fileStorage = fileStorage;
+    }
+
+    [HttpGet("/api/public/files/{tenantId:guid}/{folder}/{fileName}")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetPublicAsset(
+        Guid tenantId,
+        string folder,
+        string fileName)
+    {
+        if (!string.Equals(folder, "thumbnails", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(folder, "logos", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(folder, "general", StringComparison.OrdinalIgnoreCase))
+        {
+            return NotFound();
+        }
+
+        var tenantExists = await _context.Tenants.IgnoreQueryFilters()
+            .AnyAsync(t => t.Id == tenantId && t.IsActive);
+        if (!tenantExists)
+        {
+            return NotFound();
+        }
+
+        var fileUrl = $"/uploads/{tenantId}/{folder}/{fileName}";
+        var fileData = await _fileStorage.GetFileAsync(fileUrl, tenantId);
+        if (fileData == null)
+        {
+            return NotFound();
+        }
+        return File(fileData.Value.fileStream, fileData.Value.contentType, fileData.Value.fileName);
     }
 
     [HttpGet("{slug}")]

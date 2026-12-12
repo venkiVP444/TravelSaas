@@ -183,6 +183,70 @@ interface OrgProfileForm {
               </div>
             </div>
 
+              <div class="settings-card" *ngIf="isOrganizationAdmin()">
+                <div class="card-header-row">
+                  <div>
+                    <h2 class="card-title">Team Access</h2>
+                    <p class="card-desc">Invite users and manage roles within this organization.</p>
+                  </div>
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="form-field">
+                    <label>Email</label>
+                    <input type="email" [(ngModel)]="inviteEmail" placeholder="name@agency.com" />
+                  </div>
+                  <div class="form-field">
+                    <label>Full Name</label>
+                    <input type="text" [(ngModel)]="inviteFullName" placeholder="Team member name" />
+                  </div>
+                  <div class="form-field">
+                    <label>Role</label>
+                    <select [(ngModel)]="inviteRole">
+                      <option value="Manager">Manager</option>
+                      <option value="Staff">Staff</option>
+                      <option value="Viewer">Viewer</option>
+                      <option *ngIf="auth.currentUser()?.role === 'Owner'" value="Admin">Admin</option>
+                    </select>
+                  </div>
+                  <div class="form-field" style="display:flex;align-items:end;">
+                    <button type="button" class="btn btn-primary" (click)="inviteUser()">Invite User</button>
+                  </div>
+                </div>
+
+                <div class="table-responsive" *ngIf="users().length > 0" style="margin-top:16px;">
+                  <table class="payments-table">
+                    <thead>
+                      <tr><th>User</th><th>Role</th><th>Status</th><th>Action</th></tr>
+                    </thead>
+                    <tbody>
+                      <tr *ngFor="let user of users()">
+                        <td>{{ user.fullName }}<br /><small>{{ user.email }}</small></td>
+                        <td>
+                          <select [ngModel]="user.role" (ngModelChange)="changeUserRole(user, $event)">
+                            <option value="Manager">Manager</option>
+                            <option value="Staff">Staff</option>
+                            <option value="Viewer">Viewer</option>
+                            <option *ngIf="auth.currentUser()?.role === 'Owner'" value="Owner">Owner</option>
+                            <option *ngIf="auth.currentUser()?.role === 'Owner'" value="Admin">Admin</option>
+                          </select>
+                        </td>
+                        <td>{{ user.isActive ? 'Active' : 'Disabled' }}</td>
+                        <td>
+                          <button
+                            type="button"
+                            class="btn btn-secondary btn-sm"
+                            *ngIf="user.id !== auth.currentUser()?.id"
+                            (click)="setUserActive(user)">
+                            {{ user.isActive ? 'Disable' : 'Reactivate' }}
+                          </button>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
             <div class="settings-card">
               <div class="card-header-row">
                 <div>
@@ -610,6 +674,23 @@ interface OrgProfileForm {
                 >
                   {{ changingPassword() ? 'Updating...' : 'Update Password' }}
                 </button>
+              </div>
+            </div>
+
+            <div class="settings-card" *ngIf="isOrganizationAdmin()">
+              <div class="card-header-row">
+                <div>
+                  <h2 class="card-title">Recent Audit History</h2>
+                  <p class="card-desc">Tenant-scoped security and operational activity.</p>
+                </div>
+              </div>
+              <div *ngIf="auditLogs().length === 0" class="loading-banner">No audit activity recorded.</div>
+              <div *ngFor="let log of auditLogs().slice(0, 20)" class="notification-row" style="border-bottom:1px solid var(--border-color);padding:10px 0;">
+                <div>
+                  <strong>{{ log.action }} — {{ log.entityType }}</strong>
+                  <small>{{ log.description }}</small>
+                </div>
+                <small>{{ log.userName }} · {{ log.timestamp | date:'medium' }}</small>
               </div>
             </div>
 
@@ -1195,6 +1276,12 @@ export class SettingsComponent implements OnInit {
   uploadingLogo = signal(false);
   savingPrefs = signal(false);
   changingPassword = signal(false);
+  users = signal<any[]>([]);
+  auditLogs = signal<any[]>([]);
+
+  inviteEmail = '';
+  inviteFullName = '';
+  inviteRole = 'Staff';
 
   orgDirty = false;
   prefsDirty = false;
@@ -1228,6 +1315,67 @@ export class SettingsComponent implements OnInit {
     this.loadOrganizationProfile();
     this.prefsForm = structuredClone(this.prefsService.preferences());
     this.prefsService.loadFromServer();
+    if (this.isOrganizationAdmin()) {
+      this.loadUsers();
+      this.loadAuditLogs();
+    }
+  }
+
+  loadAuditLogs() {
+    this.api.getAuditLogs().subscribe({
+      next: logs => this.auditLogs.set(logs),
+      error: () => this.auditLogs.set([])
+    });
+  }
+
+  isOrganizationAdmin(): boolean {
+    const role = this.auth.currentUser()?.role;
+    return role === 'Owner' || role === 'Admin';
+  }
+
+  loadUsers() {
+    this.api.getUsers().subscribe({
+      next: users => this.users.set(users),
+      error: () => this.users.set([])
+    });
+  }
+
+  inviteUser() {
+    if (!this.inviteEmail.trim() || !this.inviteFullName.trim()) {
+      this.toast.error('Email and full name are required.');
+      return;
+    }
+    this.api.inviteUser({
+      email: this.inviteEmail.trim(),
+      fullName: this.inviteFullName.trim(),
+      role: this.inviteRole
+    }).subscribe({
+      next: () => {
+        this.toast.success('Invitation created.');
+        this.inviteEmail = '';
+        this.inviteFullName = '';
+        this.inviteRole = 'Staff';
+        this.loadUsers();
+      }
+    });
+  }
+
+  changeUserRole(user: any, role: string) {
+    this.api.changeUserRole(user.id, role).subscribe({
+      next: () => {
+        user.role = role;
+        this.toast.success('User role updated.');
+      }
+    });
+  }
+
+  setUserActive(user: any) {
+    this.api.setUserActive(user.id, !user.isActive).subscribe({
+      next: res => {
+        user.isActive = res.isActive;
+        this.toast.success(res.message);
+      }
+    });
   }
 
   private loadOrganizationProfile() {

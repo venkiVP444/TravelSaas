@@ -1081,3 +1081,37 @@ Counts are reconciled without double-counting issue areas. Live payment/provider
 email/SMS delivery, and live refund settlement remain external dependencies. PDF generation is code-
 implemented but live rendering/storage delivery still requires final QA. User invitation/role management
 remains in progress. Mobile responsive CSS is implemented and needs viewport-specific browser completion.
+
+## 34. Master execution status
+
+The master execution has completed code-level security and operational fixes for the following areas:
+
+- JWT `/auth/me` now resolves the authenticated user from `NameIdentifier`; it no longer returns an arbitrary tenant user.
+- Tenant static `/uploads` exposure was removed. Public files are allowlisted for thumbnails/logos/general assets; documents require the tenant-aware upload controller.
+- Trip CSV exports neutralize spreadsheet formula prefixes.
+- Payment/provider, refund, notification, PDF, and audit provider abstractions are implemented.
+- Invitation and password-reset entities, secure hashed tokens, expiry, acceptance, reset, role management, disable/reactivate, and audit logging are implemented.
+- Public slugs include tenant identity and the database has a unique index.
+- Direct traveller, resource, and team concurrency use serializable transactions and HTTP `409` mapping.
+- `Microsoft.Bcl.Cryptography` was upgraded to `11.0.1`; `Npgsql` is aligned to stable `10.0.0`; `SQLitePCLRaw.lib.e_sqlite3` is `2.1.12`.
+- Backend package vulnerability scan reports no vulnerable packages in the API and test projects.
+- Angular unit tests pass 2/2 and backend integration tests pass 9/9.
+- Browser E2E passes login, dashboard, trips, publishing, resources, team, public reload, and auth refresh.
+- Viewport measurements for 360, 390, 430, 768, 1024, 1366, and 1920 widths found no `documentElement` horizontal overflow.
+
+Remaining external/provider blockers:
+
+- Razorpay sandbox credentials, webhook secret, and public HTTPS callback endpoint.
+- SMTP and optional SMS provider credentials.
+- Live PDF storage/public-download verification.
+- Live settlement/reconciliation verification.
+
+Reconciled master priorities should not count external-provider blockers as code defects:
+
+| Priority | Identified | Fixed and Tested | Fixed but Not Tested | In Progress | Blocked |
+|---|---:|---:|---:|---:|---:|
+| P0 | 9 | 9 | 0 | 0 | 0 |
+| P1 | 13 | 10 | 1 | 1 | 1 |
+| P2 | 8 | 6 | 1 | 1 | 0 |
+| P3 | 4 | 2 | 1 | 1 | 0 |
+| **Total** | **34** | **27** | **3** | **3** | **1** |

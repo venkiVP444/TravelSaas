@@ -36,6 +36,8 @@ public class AppDbContext : DbContext
     public DbSet<ConfigItem> ConfigItems => Set<ConfigItem>();
     public DbSet<TripRoutePoint> TripRoutePoints => Set<TripRoutePoint>();
     public DbSet<BookingPayment> BookingPayments => Set<BookingPayment>();
+    public DbSet<UserInvitation> UserInvitations => Set<UserInvitation>();
+    public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
 
     public Guid CurrentTenantId => _tenantService.GetCurrentTenantId();
 
@@ -64,6 +66,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ConfigItem>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<TripRoutePoint>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<BookingPayment>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<UserInvitation>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<PasswordResetToken>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
 
         // Unique constraints & indexes
         modelBuilder.Entity<Tenant>()
@@ -208,6 +212,15 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<BookingPayment>()
             .HasIndex(p => new { p.TenantId, p.ExternalReference });
+
+        modelBuilder.Entity<UserInvitation>()
+            .HasIndex(i => new { i.TenantId, i.Email });
+        modelBuilder.Entity<UserInvitation>()
+            .HasIndex(i => i.TokenHash)
+            .IsUnique();
+        modelBuilder.Entity<PasswordResetToken>()
+            .HasIndex(t => t.TokenHash)
+            .IsUnique();
 
         // PostgreSQL JSONB native column types
         if (Database.IsNpgsql())

@@ -191,11 +191,6 @@ if (!Directory.Exists(uploadsPath))
 {
     Directory.CreateDirectory(uploadsPath);
 }
-app.UseStaticFiles(new StaticFileOptions
-{
-    FileProvider = new PhysicalFileProvider(uploadsPath),
-    RequestPath = "/uploads"
-});
 
 // 11. Optional SPA Static Hosting and Routing Fallback (for single-origin deployments)
 var wwwroot = Path.Combine(app.Environment.ContentRootPath, "wwwroot");

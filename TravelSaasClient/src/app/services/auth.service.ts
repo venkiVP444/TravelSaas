@@ -97,6 +97,14 @@ export class AuthService {
     });
   }
 
+  requestPasswordReset(email: string): Observable<{ message: string }> {
+    return this.http.post<{ message: string }>(`${this.authUrl}/password-reset/request`, { email });
+  }
+
+  confirmPasswordReset(payload: { token: string; newPassword: string }): Observable<{ message: string }> {
+    return this.http.post<{ message: string }>(`${this.authUrl}/password-reset/confirm`, payload);
+  }
+
   logout() {
     localStorage.removeItem(this.TOKEN_KEY);
     localStorage.removeItem(this.USER_KEY);

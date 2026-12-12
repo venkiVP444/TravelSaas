@@ -44,8 +44,15 @@ public class UploadsController : ControllerBase
             return Forbid();
         }
 
-        var fileUrl = $"/uploads/{tenantId}/{folder}/{fileName}";
-        var fileData = await _fileStorage.GetFileAsync(fileUrl, currentTenantId);
+        var safeFolder = string.Concat(folder.Where(char.IsLetterOrDigit));
+        var safeFileName = Path.GetFileName(fileName);
+        if (string.IsNullOrWhiteSpace(safeFolder) || safeFileName != fileName)
+        {
+            return BadRequest(new { message = "Invalid file path." });
+        }
+
+        var fileUrl = $"/uploads/{tenantId}/{safeFolder}/{safeFileName}";
+        var fileData = await _fileStorage.GetFileAsync(fileUrl, tenantId);
         if (fileData == null)
         {
             return NotFound(new { message = "File not found or access denied." });

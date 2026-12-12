@@ -55,6 +55,7 @@ import { ToastService } from '../../services/toast.service';
               required
               autocomplete="current-password"
             />
+            <button type="button" class="forgot-link" (click)="requestPasswordReset()">Forgot password?</button>
           </div>
 
           <button type="submit" class="btn btn-primary" [disabled]="loading()">
@@ -228,6 +229,17 @@ import { ToastService } from '../../services/toast.service';
       font-size: 11px;
       color: var(--text-muted);
     }
+
+    .forgot-link {
+      margin-top: 6px;
+      border: 0;
+      background: transparent;
+      color: var(--primary);
+      font-size: 12px;
+      cursor: pointer;
+      padding: 0;
+      align-self: flex-end;
+    }
   `]
 })
 export class LoginComponent {
@@ -267,6 +279,17 @@ export class LoginComponent {
         this.loading.set(false);
         this.errorMessage.set(err.error?.message || 'Invalid email or password. Please try again.');
       }
+    });
+  }
+
+  requestPasswordReset() {
+    if (!this.email.trim()) {
+      this.errorMessage.set('Enter your work email first.');
+      return;
+    }
+    this.auth.requestPasswordReset(this.email.trim()).subscribe({
+      next: res => this.toast.success(res.message),
+      error: () => this.errorMessage.set('Password reset request could not be submitted.')
     });
   }
 }

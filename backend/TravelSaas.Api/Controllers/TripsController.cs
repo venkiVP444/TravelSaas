@@ -2085,9 +2085,38 @@ public class TripsController : ControllerBase
 
         foreach (var t in trips)
         {
-            sb.AppendLine($"\"{t.TripCode}\",\"{t.Name}\",\"{t.Category}\",\"{t.Origin}\",\"{t.Destination}\",\"{t.StartDateTime:yyyy-MM-dd}\",\"{t.EndDateTime:yyyy-MM-dd}\",\"{t.Duration}\",\"{t.Status}\",{t.TotalSeats},{t.BookedSeats},{t.AdultPrice},{t.ChildPrice}");
+            var cells = new object?[]
+            {
+                t.TripCode,
+                t.Name,
+                t.Category,
+                t.Origin,
+                t.Destination,
+                t.StartDateTime.ToString("yyyy-MM-dd"),
+                t.EndDateTime.ToString("yyyy-MM-dd"),
+                t.Duration,
+                t.Status.ToString(),
+                t.TotalSeats,
+                t.BookedSeats,
+                t.AdultPrice,
+                t.ChildPrice
+            };
+            sb.AppendLine(string.Join(",", cells.Select(EscapeCsvCell)));
         }
 
         return File(Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", $"trips_export_{DateTime.UtcNow:yyyyMMdd}.csv");
+    }
+
+    private static string EscapeCsvCell(object? value)
+    {
+        var text = value?.ToString() ?? string.Empty;
+        if (text.StartsWith("=", StringComparison.Ordinal) ||
+            text.StartsWith("+", StringComparison.Ordinal) ||
+            text.StartsWith("-", StringComparison.Ordinal) ||
+            text.StartsWith("@", StringComparison.Ordinal))
+        {
+            text = "'" + text;
+        }
+        return "\"" + text.Replace("\"", "\"\"") + "\"";
     }
 }

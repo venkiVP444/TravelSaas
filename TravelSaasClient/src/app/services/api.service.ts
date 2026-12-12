@@ -445,10 +445,47 @@ export class ApiService {
       .pipe(catchError(this.handleError));
   }
 
+  getAuditLogs(): Observable<any[]> {
+    return this.http.get<any[]>(`${this.baseUrl.replace(/\/api$/, '/api')}/activity-logs`, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
+  getUsers(): Observable<any[]> {
+    return this.http.get<any[]>(`${this.baseUrl}/auth/users`, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
+  changeUserRole(userId: string, role: string): Observable<any> {
+    return this.http.put(`${this.baseUrl}/auth/users/${userId}/role`, { role }, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
+  setUserActive(userId: string, isActive: boolean): Observable<any> {
+    return this.http.put(`${this.baseUrl}/auth/users/${userId}/active`, { isActive }, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
+  inviteUser(payload: { email: string; fullName: string; role: string }): Observable<any> {
+    return this.http.post(`${this.baseUrl}/auth/invitations`, payload, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
   resolveAssetUrl(url?: string): string {
     if (!url) return '';
     if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:')) {
       return url;
+    }
+    if (url.startsWith('/uploads/')) {
+      const parts = url.split('/').filter(Boolean);
+      if (parts.length >= 4) {
+        const tenantId = parts[1];
+        const folder = parts[2];
+        const fileName = parts.slice(3).join('/');
+        if (folder === 'thumbnails' || folder === 'logos' || folder === 'general') {
+          return `${this.baseUrl.replace(/\/api$/, '')}/api/public/files/${tenantId}/${folder}/${encodeURIComponent(fileName)}`;
+        }
+        return `${this.baseUrl}/uploads/${tenantId}/${folder}/${encodeURIComponent(fileName)}`;
+      }
     }
     const origin = this.baseUrl.replace(/\/api$/, '');
     return origin ? `${origin}${url.startsWith('/') ? '' : '/'}${url}` : url;
