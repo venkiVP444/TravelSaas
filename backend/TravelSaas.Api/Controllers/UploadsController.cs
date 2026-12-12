@@ -19,6 +19,7 @@ public class UploadsController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = "AgencyWrite")]
     [RequestSizeLimit(15 * 1024 * 1024)]
     public async Task<ActionResult> Upload([FromForm] IFormFile file, [FromQuery] string folder = "general")
     {

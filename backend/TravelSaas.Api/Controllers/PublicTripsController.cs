@@ -372,6 +372,28 @@ public class PublicTripsController : ControllerBase
         {
             return NotFound(new { message = "Payment record not found." });
         }
+        if (!string.IsNullOrWhiteSpace(request.IdempotencyKey) &&
+            !string.Equals(request.IdempotencyKey.Trim(), booking.PaymentIdempotencyKey, StringComparison.Ordinal))
+        {
+            return Conflict(new InitiatePublicPaymentResponse(
+                booking.Id, payment.Id, "Blocked", "None", null, null,
+                booking.TotalAmount, "INR",
+                "The supplied idempotency key does not match this booking."));
+        }
+        if (payment.Status == BookingPaymentStatus.PaymentInitiated &&
+            !string.IsNullOrWhiteSpace(payment.ExternalReference))
+        {
+            return Ok(new InitiatePublicPaymentResponse(
+                booking.Id,
+                payment.Id,
+                "PaymentInitiated",
+                payment.Provider,
+                $"https://api.razorpay.com/v1/payments?order_id={Uri.EscapeDataString(payment.ExternalReference)}",
+                payment.ExternalReference,
+                booking.TotalAmount,
+                "INR",
+                "Existing payment order reused."));
+        }
 
         var provider = (_configuration["Payments:Provider"] ?? "None").Trim();
         if (provider.Equals("None", StringComparison.OrdinalIgnoreCase) ||
@@ -528,18 +550,106 @@ public class PublicTripsController : ControllerBase
                     .FirstOrDefaultAsync(b => b.Id == lifecyclePayment.BookingRequestId);
                 if (eventName == "payment.failed")
                 {
-                    lifecyclePayment.Status = BookingPaymentStatus.PaymentFailed;
-                    booking!.PaymentStatus = BookingPaymentStatus.PaymentFailed;
+                    if (lifecyclePayment.Status != BookingPaymentStatus.Confirmed &&
+                        booking?.Status != BookingRequestStatus.Confirmed)
+                    {
+                        lifecyclePayment.Status = BookingPaymentStatus.PaymentFailed;
+                        booking!.PaymentStatus = BookingPaymentStatus.PaymentFailed;
+                    }
                 }
                 else if (eventName == "payment.cancelled")
                 {
-                    lifecyclePayment.Status = BookingPaymentStatus.PaymentCancelled;
-                    booking!.PaymentStatus = BookingPaymentStatus.PaymentCancelled;
+                    if (lifecyclePayment.Status != BookingPaymentStatus.Confirmed &&
+                        booking?.Status != BookingRequestStatus.Confirmed)
+                    {
+                        lifecyclePayment.Status = BookingPaymentStatus.PaymentCancelled;
+                        booking!.PaymentStatus = BookingPaymentStatus.PaymentCancelled;
+                    }
                 }
                 else
                 {
-                    lifecyclePayment.Status = BookingPaymentStatus.Refunded;
-                    booking!.PaymentStatus = BookingPaymentStatus.Refunded;
+                    if (booking != null && lifecyclePayment.Status != BookingPaymentStatus.Refunded)
+                    {
+                        await using var refundTransaction =
+                            await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+
+                        var trip = await _context.Trips.IgnoreQueryFilters()
+                            .FirstOrDefaultAsync(t => t.Id == lifecyclePayment.TripId);
+                        var refundAmountMinor = rootEntity.TryGetProperty("amount", out var refundAmountElement)
+                            ? refundAmountElement.TryGetInt64(out var parsedMinor) ? parsedMinor : 0
+                            : 0;
+                        var refundAmount = refundAmountMinor > 0
+                            ? Math.Round(refundAmountMinor / 100m, 2, MidpointRounding.AwayFromZero)
+                            : booking.PaidAmount;
+                        var fullRefund = refundAmount >= booking.PaidAmount;
+
+                        if (trip != null)
+                        {
+                            var passengers = await _context.TripMembers
+                                .IgnoreQueryFilters()
+                                .Where(m => m.BookingRequestId == booking.Id)
+                                .ToListAsync();
+
+                            if (fullRefund)
+                            {
+                                var releasedSeats = passengers.Count;
+                                if (releasedSeats == 0)
+                                {
+                                    releasedSeats = booking.AdultCount + booking.ChildCount;
+                                }
+                                foreach (var passenger in passengers)
+                                {
+                                    passenger.BookingStatus = "Cancelled";
+                                    passenger.PaymentStatus = PaymentStatus.Refunded;
+                                }
+                                if (!trip.IsUnlimitedSeats)
+                                {
+                                    trip.BookedSeats = Math.Max(0, trip.BookedSeats - releasedSeats);
+                                }
+                                booking.Status = BookingRequestStatus.Cancelled;
+                                booking.PaidAmount = 0;
+                            }
+                            else
+                            {
+                                booking.PaidAmount = Math.Max(0, booking.PaidAmount - refundAmount);
+                                foreach (var passenger in passengers)
+                                {
+                                    passenger.PaidAmount = Math.Max(0, passenger.PaidAmount -
+                                        Math.Min(passenger.PaidAmount, refundAmount / Math.Max(1, passengers.Count)));
+                                    passenger.BalanceAmount = Math.Max(0,
+                                        passenger.TotalAmount - passenger.PaidAmount);
+                                    passenger.PaymentStatus = passenger.BalanceAmount <= 0
+                                        ? PaymentStatus.Paid
+                                        : PaymentStatus.Partial;
+                                }
+                            }
+
+                            booking.PaymentStatus = fullRefund
+                                ? BookingPaymentStatus.Refunded
+                                : BookingPaymentStatus.RefundPending;
+                            lifecyclePayment.Status = fullRefund
+                                ? BookingPaymentStatus.Refunded
+                                : BookingPaymentStatus.RefundPending;
+                            lifecyclePayment.UpdatedAt = DateTime.UtcNow;
+
+                            var ledgerPayments = await _context.Payments
+                                .IgnoreQueryFilters()
+                                .Where(p => p.TripId == trip.Id &&
+                                            p.ReceiptNumber == $"BOOK-{booking.Id:N}")
+                                .ToListAsync();
+                            foreach (var ledgerPayment in ledgerPayments)
+                            {
+                                ledgerPayment.Status = fullRefund
+                                    ? PaymentStatus.Refunded
+                                    : PaymentStatus.Partial;
+                                ledgerPayment.Balance = fullRefund
+                                    ? ledgerPayment.Amount
+                                    : Math.Max(0, ledgerPayment.Amount - refundAmount);
+                            }
+                            await _context.SaveChangesAsync();
+                            await refundTransaction.CommitAsync();
+                        }
+                    }
                 }
                 lifecyclePayment.UpdatedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
@@ -587,6 +697,48 @@ public class PublicTripsController : ControllerBase
         return Ok(new { message = "Payment verified and booking confirmation processed." });
     }
 
+    private async Task InitiateProviderRefundIfConfigured(
+        BookingPayment payment,
+        string? providerTransactionId,
+        long amountMinor)
+    {
+        var provider = (_configuration["Payments:Provider"] ?? "None").Trim();
+        var keyId = _configuration["Payments:Razorpay:KeyId"];
+        var keySecret = _configuration["Payments:Razorpay:KeySecret"];
+        if (!provider.Equals("Razorpay", StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(keyId) ||
+            string.IsNullOrWhiteSpace(keySecret) ||
+            string.IsNullOrWhiteSpace(providerTransactionId))
+        {
+            payment.FailureReason =
+                "Payment was captured but no seats remained. Refund provider is not configured.";
+            return;
+        }
+
+        var client = _httpClientFactory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue(
+                "Basic",
+                Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{keyId}:{keySecret}")));
+        var payload = System.Text.Json.JsonSerializer.Serialize(new { amount = amountMinor });
+
+        using var response = await client.PostAsync(
+            $"https://api.razorpay.com/v1/payments/{Uri.EscapeDataString(providerTransactionId)}/refund",
+            new StringContent(payload, System.Text.Encoding.UTF8, "application/json"));
+        if (response.IsSuccessStatusCode)
+        {
+            payment.Status = BookingPaymentStatus.RefundPending;
+            payment.FailureReason =
+                "Payment was captured but no seats remained. Refund initiated with provider.";
+        }
+        else
+        {
+            payment.Status = BookingPaymentStatus.PaymentCapturedSeatUnavailable;
+            payment.FailureReason =
+                "Payment was captured but no seats remained; provider refund initiation failed and requires reconciliation.";
+        }
+    }
+
     private async Task ConfirmVerifiedBookingPayment(
         BookingPayment payment,
         string? providerTransactionId,
@@ -614,12 +766,36 @@ public class PublicTripsController : ControllerBase
             return;
         }
 
+        if (currentPayment.Status == BookingPaymentStatus.Refunded ||
+            currentPayment.Status == BookingPaymentStatus.PaymentCancelled ||
+            currentPayment.Status == BookingPaymentStatus.PaymentFailed ||
+            currentPayment.Status == BookingPaymentStatus.PaymentCapturedTripClosed ||
+            currentPayment.Status == BookingPaymentStatus.PaymentCapturedSeatUnavailable)
+        {
+            await transaction.CommitAsync();
+            return;
+        }
+
         if (booking.Status == BookingRequestStatus.Confirmed &&
             currentPayment.Status == BookingPaymentStatus.Confirmed)
         {
             await transaction.CommitAsync();
             return;
         }
+
+        var tripWindow = EvaluateBookingWindow(trip, trip.IsUnlimitedSeats ? 999999 :
+            Math.Max(0, trip.TotalSeats - trip.BookedSeats));
+        if (!tripWindow.IsOpen)
+        {
+            currentPayment.Status = BookingPaymentStatus.PaymentCapturedTripClosed;
+            currentPayment.FailureReason = tripWindow.Reason ?? "Trip no longer accepts bookings.";
+            currentPayment.UpdatedAt = DateTime.UtcNow;
+            booking.PaymentStatus = BookingPaymentStatus.PaymentCapturedTripClosed;
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return;
+        }
+
 
         var expectedMinor = decimal.ToInt64(decimal.Round(booking.TotalAmount * 100, MidpointRounding.AwayFromZero));
         if (amountMinor != expectedMinor)
@@ -641,10 +817,21 @@ public class PublicTripsController : ControllerBase
             var available = Math.Max(0, trip.TotalSeats - trip.BookedSeats);
             if (seatsNeeded > available)
             {
-                currentPayment.Status = BookingPaymentStatus.PaymentFailed;
-                currentPayment.FailureReason = "Payment succeeded but no seats remained.";
+                currentPayment.Status = BookingPaymentStatus.PaymentCapturedSeatUnavailable;
+                currentPayment.FailureReason =
+                    "Payment was captured, but no seats remained. Refund/reconciliation is required.";
                 currentPayment.UpdatedAt = DateTime.UtcNow;
-                booking.PaymentStatus = BookingPaymentStatus.PaymentFailed;
+                booking.PaymentStatus = BookingPaymentStatus.PaymentCapturedSeatUnavailable;
+
+                await InitiateProviderRefundIfConfigured(
+                    currentPayment,
+                    providerTransactionId,
+                    decimal.ToInt64(decimal.Round(booking.TotalAmount * 100,
+                        MidpointRounding.AwayFromZero)));
+                if (currentPayment.Status == BookingPaymentStatus.RefundPending)
+                {
+                    booking.PaymentStatus = BookingPaymentStatus.RefundPending;
+                }
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
                 return;

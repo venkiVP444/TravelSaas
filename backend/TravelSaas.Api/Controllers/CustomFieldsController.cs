@@ -64,6 +64,7 @@ public class CustomFieldsController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = "AgencyWrite")]
     public async Task<ActionResult<CustomFieldDto>> CreateField([FromBody] CreateCustomFieldRequest request)
     {
         var label = !string.IsNullOrWhiteSpace(request.FieldLabel) ? request.FieldLabel.Trim() : request.Label?.Trim();
@@ -161,6 +162,7 @@ public class CustomFieldsController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Authorize(Policy = "AgencyWrite")]
     public async Task<ActionResult<CustomFieldDto>> UpdateField(Guid id, [FromBody] UpdateCustomFieldRequest request)
     {
         var tenantId = _tenantService.GetCurrentTenantId();
@@ -228,6 +230,7 @@ public class CustomFieldsController : ControllerBase
     }
 
     [HttpPut("{id}/archive")]
+    [Authorize(Policy = "AgencyWrite")]
     public async Task<ActionResult> ArchiveField(Guid id, [FromQuery] bool archive = true)
     {
         var tenantId = _tenantService.GetCurrentTenantId();
@@ -249,6 +252,7 @@ public class CustomFieldsController : ControllerBase
     }
 
     [HttpPost("reorder")]
+    [Authorize(Policy = "AgencyWrite")]
     public async Task<ActionResult> ReorderFields([FromBody] ReorderCustomFieldsRequest request)
     {
         if (request.FieldIds == null || !request.FieldIds.Any())

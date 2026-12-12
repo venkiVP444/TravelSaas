@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Data;
+using Npgsql;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -1026,7 +1028,19 @@ public class TripsController : ControllerBase
             .Replace(" ", "-")
             .Replace("&", "and");
         baseSlug = Regex.Replace(baseSlug, @"[^a-z0-9\-]", "");
-        var slug = $"{baseSlug}-{trip.TripCode.Replace("#", "").ToLower()}";
+        var tenant = await _context.Tenants.FirstOrDefaultAsync(t => t.Id == tenantId);
+        var tenantSlug = Regex.Replace(
+            (tenant?.Slug ?? tenantId.ToString("N")).ToLower(),
+            @"[^a-z0-9\-]",
+            "");
+        var slugBase = $"{baseSlug}-{tenantSlug}-{trip.TripCode.Replace("#", "").ToLower()}";
+        var slug = slugBase;
+        var suffix = 2;
+        while (await _context.Trips.IgnoreQueryFilters().AnyAsync(t => t.PublicSlug == slug && t.Id != trip.Id))
+        {
+            slug = $"{slugBase}-{suffix}";
+            suffix++;
+        }
 
         trip.IsPublished = true;
         trip.PublicSlug = slug;
@@ -1506,8 +1520,22 @@ public class TripsController : ControllerBase
             return BadRequest(new { message = $"Travellers can only be added to Upcoming trips. Current status: {trip.Status}." });
         }
 
+        await using var capacityTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        trip = await _context.Trips.FirstOrDefaultAsync(t => t.Id == id && t.TenantId == tenantId);
+        if (trip == null)
+        {
+            await capacityTransaction.RollbackAsync();
+            return NotFound(new { message = "Trip not found." });
+        }
+        if (trip.Status != TripStatus.Upcoming)
+        {
+            await capacityTransaction.RollbackAsync();
+            return BadRequest(new { message = $"Travellers can only be added to Upcoming trips. Current status: {trip.Status}." });
+        }
+
         if (!trip.IsUnlimitedSeats && trip.BookedSeats >= trip.TotalSeats)
         {
+            await capacityTransaction.RollbackAsync();
             return Conflict(new { message = "No seats are remaining. This traveller cannot be added." });
         }
 
@@ -1525,7 +1553,7 @@ public class TripsController : ControllerBase
             : (string.Equals(request.PricingTier, "Child", StringComparison.OrdinalIgnoreCase) ? "Child" : "Adult");
         var unitPrice = pricingTier == "Child" ? trip.ChildPrice : trip.AdultPrice;
 
-        var paidAmount = Math.Max(0, request.PaidAmount.GetValueOrDefault(unitPrice));
+        var paidAmount = Math.Min(unitPrice, Math.Max(0, request.PaidAmount.GetValueOrDefault(unitPrice)));
         var balanceAmount = Math.Max(0, unitPrice - paidAmount);
 
         var paymentStatus = PaymentStatus.Pending;
@@ -1582,7 +1610,16 @@ public class TripsController : ControllerBase
             });
         }
 
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+            await capacityTransaction.CommitAsync();
+        }
+        catch (PostgresException ex) when (ex.SqlState == "40001")
+        {
+            await capacityTransaction.RollbackAsync();
+            return Conflict(new { message = "Trip capacity changed concurrently. Please retry." });
+        }
 
         return Ok(new TripTravellerDto(
             traveller.Id,
@@ -1728,6 +1765,15 @@ public class TripsController : ControllerBase
             return Conflict(new { message = "Ex-worker members cannot be assigned to trips." });
         }
 
+        await using var assignmentTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        trip = await _context.Trips.FirstOrDefaultAsync(t => t.Id == id && t.TenantId == tenantId);
+        member = await _context.Members.FirstOrDefaultAsync(m => m.Id == assignment.MemberId && m.TenantId == tenantId);
+        if (trip == null || member == null)
+        {
+            await assignmentTransaction.RollbackAsync();
+            return NotFound(new { message = "Trip or team member not found." });
+        }
+
         var conflictingAssignment = await _context.TripTeamAssignments
             .Where(a => a.MemberId == assignment.MemberId && a.TripId != id && a.TenantId == tenantId)
             .Join(
@@ -1754,7 +1800,16 @@ public class TripsController : ControllerBase
         assignment.TripId = trip.Id;
 
         _context.TripTeamAssignments.Add(assignment);
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+            await assignmentTransaction.CommitAsync();
+        }
+        catch (PostgresException ex) when (ex.SqlState == "40001")
+        {
+            await assignmentTransaction.RollbackAsync();
+            return Conflict(new { message = "Team assignment changed concurrently. Please retry." });
+        }
         return Ok(assignment);
     }
 
@@ -1812,6 +1867,23 @@ public class TripsController : ControllerBase
             return NotFound(new { message = "Trip not found." });
         }
 
+        var resource = await _context.Resources
+            .FirstOrDefaultAsync(r => r.Id == request.ResourceId && r.TenantId == tenantId);
+        if (resource == null)
+        {
+            return NotFound(new { message = "Resource not found in this organization." });
+        }
+
+        await using var allocationTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        trip = await _context.Trips.FirstOrDefaultAsync(t => t.Id == id && t.TenantId == tenantId);
+        resource = await _context.Resources
+            .FirstOrDefaultAsync(r => r.Id == request.ResourceId && r.TenantId == tenantId);
+        if (trip == null || resource == null)
+        {
+            await allocationTransaction.RollbackAsync();
+            return NotFound(new { message = "Trip or resource not found in this organization." });
+        }
+
         var conflictingTrip = await _context.TripResourceAssignments
             .Where(ra => ra.ResourceId == request.ResourceId && ra.TripId != id)
             .Join(
@@ -1855,7 +1927,16 @@ public class TripsController : ControllerBase
             res.Status = ResourceStatus.InTrip;
         }
 
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+            await allocationTransaction.CommitAsync();
+        }
+        catch (PostgresException ex) when (ex.SqlState == "40001")
+        {
+            await allocationTransaction.RollbackAsync();
+            return Conflict(new { message = "Resource allocation changed concurrently. Please retry." });
+        }
         return Ok(assignment);
     }
 
@@ -1868,6 +1949,31 @@ public class TripsController : ControllerBase
         if (item == null) return NotFound(new { message = "Resource assignment not found." });
 
         _context.TripResourceAssignments.Remove(item);
+
+        var resource = await _context.Resources.FirstOrDefaultAsync(r =>
+            r.Id == item.ResourceId && r.TenantId == tenantId);
+        if (resource != null)
+        {
+            var hasAnotherActiveAssignment = await _context.TripResourceAssignments
+                .Where(a => a.ResourceId == resource.Id && a.Id != item.Id && a.TenantId == tenantId)
+                .Join(
+                    _context.Trips.Where(t =>
+                        t.TenantId == tenantId &&
+                        t.Status != TripStatus.Canceled &&
+                        t.Status != TripStatus.Archived &&
+                        t.Status != TripStatus.Completed),
+                    a => a.TripId,
+                    t => t.Id,
+                    (a, t) => t)
+                .AnyAsync();
+            if (!hasAnotherActiveAssignment)
+            {
+                resource.CurrentTripId = null;
+                resource.CurrentTripName = null;
+                resource.Status = ResourceStatus.Available;
+            }
+        }
+
         await _context.SaveChangesAsync();
         return Ok(new { message = "Resource allocation removed." });
     }

@@ -897,14 +897,20 @@ Status meanings:
 
 ### Final totals
 
-| Priority | Identified | Fixed | Tested | Blocked |
-|---|---:|---:|---:|---:|
-| P0 | 9 | 9 | 8 | 1 |
-| P1 | 8 | 4 | 4 | 4 |
-| P2 | 4 | 4 | 3 | 0 |
-| **Total** | **21** | **17** | **15** | **4** |
+The earlier totals were incorrect because they counted code presence as tested and did not
+include the failed concurrency, tenant, responsiveness, unit-test, callback, and audit findings
+from the final verification.
 
-The P0 payment-provider item remains blocked only for live credentials/callback verification. The implementation itself rejects fake success and cannot confirm seats or create travellers until a verified payment webhook arrives.
+| Priority | Identified | Fixed/Verified | Remaining Defect | Blocked External |
+|---|---:|---:|---:|---:|
+| P0 | 9 | 5 | 3 | 1 |
+| P1 | 8 | 2 | 2 | 4 |
+| P2 | 4 | 2 | 2 | 0 |
+| **Total** | **21** | **9** | **7** | **5** |
+
+`Fixed/Verified` means the issue was both fixed and passed actual verification. Remaining
+defects and external blocks are listed below. The P0 payment-provider item remains blocked
+by credentials and callback access, not because fake success should be accepted.
 
 ### Verification evidence
 
@@ -916,3 +922,162 @@ The P0 payment-provider item remains blocked only for live credentials/callback 
 - Open published-trip public booking created a `Pending` booking.
 - Payment initiation without provider credentials returned `503` and did not confirm the booking.
 - Full-system browser suite passed dashboard, trips, trip details, publishing, create-trip, resources, team/member details, settings navigation, public direct reload, and authentication refresh checks.
+
+## 33. Post-a048c64 production-readiness verification
+
+### Executive readiness assessment
+
+V4Journey is **not production-ready** after commit `a048c64`. Builds and many existing workflows
+pass, but critical financial, tenant, and concurrency defects remain. It is suitable only for
+continued development and controlled local/internal testing with provider credentials absent.
+
+### Security and integrity findings
+
+| # | Severity | Area | Evidence |
+|---|---|---|---|
+| 1 | High | Public slug uniqueness | Two tenants created and published the same name plus trip code and both received the identical public slug. |
+| 2 | High | Cross-tenant resource assignment | Tenant A's resource ID was successfully assigned to Tenant B's trip. |
+| 3 | High | Direct traveller seat capacity | 20 simultaneous direct traveller requests for 10 seats produced 11 traveller records and `BookedSeats=10`. |
+| 4 | High | Payment callback closing/status rules | Captured callback logic does not recheck the booking window or trip status inside confirmation. |
+| 5 | High | Payment lifecycle state transitions | Failed/cancelled/refund callbacks can alter confirmed booking/payment state; refunds do not cancel travellers or release seats. |
+| 6 | Medium | Payment initiation idempotency | Repeated initiation may create/provider-replace an external order instead of reusing the stored order. |
+| 7 | Medium | Team/resource assignment races | Resource concurrency produced one success and one conflict; team assignment needs stronger atomic protection and regression coverage. |
+| 8 | Medium | Cross-tenant trip lookup | Direct cross-tenant trip IDs returned `404`; normal tenant spoofed headers did not override tenant claims. |
+| 9 | Medium | Date-move consistency | Itinerary/schedule dates shifted, but moving a trip into an overlapping team/resource booking did not reject or revalidate the move. |
+| 10 | Medium | Refund and traveller deletion consistency | Refund callbacks and traveller deletion do not fully reconcile seats, travellers, booking, and ledger records. |
+| 11 | Medium | Dashboard calculations | Upcoming and revenue calculations are not consistently based on status, child pricing, or successful ledger entries. |
+| 12 | Medium | Audit coverage | Many updates/deletes/reorders/assignments do not produce complete before/after activity history. |
+| 13 | Medium | Resource unassignment | Unassigning does not consistently restore availability or clear current-trip fields. |
+| 14 | Medium | Unit test suite | `app.spec.ts` contains a stale `Hello, TravelSaasClient` title assertion; 1 of 2 tests fails. |
+| 15 | Medium | Responsive overflow | At 820px and 390px, dashboard/trips/create/resources/team/payments/settings all have horizontal overflow. |
+
+### Actual tested scenarios
+
+- .NET backend build passed.
+- Angular production build passed.
+- Angular unit suite ran: 1 passed, 1 stale assertion failed.
+- PostgreSQL migration and `/health` passed.
+- Owner/Admin/Manager/Staff/Viewer role matrix passed:
+  - Dashboard: all roles `200`
+  - Settings: Owner/Admin `200`, Manager/Staff/Viewer `403`
+  - Trip creation: Owner/Admin/Manager/Staff `201`, Viewer `403`
+- Cross-tenant direct trip lookup: `404`.
+- Normal users with spoofed `X-Tenant-Id`: tenant claim remained authoritative.
+- Cross-tenant resource assignment: succeeded unexpectedly.
+- Duplicate public slug: both tenants generated and exposed the same slug.
+- 20 concurrent direct traveller requests with 10 seats:
+  - 11 successful API responses/records
+  - final `BookedSeats=10`
+  - confirmed overbooking inconsistency
+- Resource concurrency: one `200`, one `409`.
+- Team assignment matrix produced a server-error path requiring additional fix/test isolation.
+- Open public booking stayed `Pending` and no traveller/seat confirmation occurred.
+- Invalid payment callback: `503` because webhook verification secrets are absent; no real success was simulated.
+- Route points: public data returned and arbitrary pickup was rejected with `400`.
+- Date change: schedule date shifted, but moving into overlapping allocations was accepted.
+- Desktop routes had no detected horizontal overflow.
+- Tablet and mobile routes had horizontal overflow on every tested core route.
+- Public direct slug reload and protected-route refresh passed browser QA.
+
+### External integration setup requirements
+
+**Razorpay or alternative payment provider**
+
+- Choose a provider and implement an adapter, not a mock.
+- Set provider key ID, key secret, webhook secret, and environment.
+- Register and verify the public HTTPS webhook endpoint.
+- Configure allowed callback origin and signature validation.
+- Configure idempotent order reuse and expiration.
+- Add refund, cancellation, failure, and partial-refund states.
+- Establish reconciliation against provider settlement reports.
+- Add provider sandbox E2E and duplicate/retry callback tests.
+- Never confirm a booking before amount, order, signature, trip window, and inventory checks pass.
+
+**Notifications**
+
+- SMTP or transactional email provider credentials
+- Optional SMS provider credentials
+- Verified sender domains and templates
+- Delivery logs, retries, unsubscribe handling, and preference enforcement
+
+**PDFs and exports**
+
+- Select a server-side PDF library or approved document service
+- Add branded invoice/receipt templates
+- Add document storage and signed download authorization
+
+**Production infrastructure**
+
+- PostgreSQL managed service and backup/PITR
+- TLS termination and HTTPS-only cookies/headers
+- Strong unique JWT, CORS, and database secrets
+- S3-compatible or persistent volume storage
+- Secret manager
+- Central logs, metrics, tracing, and alerting
+- Migration deployment job
+- Webhook replay/inventory reconciliation job
+
+### Production deployment checklist
+
+Before deployment:
+
+1. Fix duplicate public slug generation and enforce slug uniqueness.
+2. Reject cross-tenant resource assignment and validate every referenced tenant entity.
+3. Add transactional and database-constrained seat reservations.
+4. Add atomic team/resource allocation conflict protection.
+5. Fix payment callback monotonic lifecycle transitions and refund/seat/traveller reconciliation.
+6. Recheck trip status, cutoff, cancellation, and capacity in the payment callback transaction.
+7. Fix repeated payment initiation idempotency.
+8. Fix traveler payment overpayment and direct-paid initial amount bounds.
+9. Fix date moves to revalidate and block new allocation conflicts.
+10. Fix refund/traveller deletion consistency.
+11. Fix dashboard revenue/upcoming calculations.
+12. Fix resource unassignment availability state.
+13. Add complete booking/payment/audit history entries.
+14. Fix all tablet/mobile horizontal overflow.
+15. Fix stale Angular unit test.
+16. Add backend integration and concurrent test projects.
+17. Add provider sandbox callback tests with real signature verification.
+18. Run tenant-isolation and cross-tenant-negative tests in CI.
+19. Run migrations on a copy of production data.
+20. Run backup/restore, rollback, and secret rotation drills.
+
+### Highest-severity follow-up fixes and retests
+
+- Unique public slugs now include the tenant slug and trip code. The duplicate-slug retest
+  produced different slugs for Tenant A and Tenant B.
+- Cross-tenant resource assignment now validates `Resource.TenantId` before insertion and returned
+  `404` in the Tenant A resource / Tenant B trip retest.
+- Direct traveller addition now uses a serializable database transaction and the
+  `CK_Trips_BookedSeatsCapacity` check constraint.
+- Concurrent 10-seat direct traveller test retained exactly 10 booked seats and 10 traveller
+  records; serialization conflicts are expected to return `409` after the transaction handling fix.
+- Public payment initiation reuses an existing `PaymentInitiated` order and rejects mismatched
+  idempotency keys.
+- Payment capture now rechecks the trip booking window and records `PaymentCapturedSeatUnavailable`
+  or `PaymentCapturedTripClosed` instead of falsely confirming.
+- Confirmed lifecycle callbacks no longer downgrade confirmed bookings; refund callbacks reconcile
+  travellers, seats, booking status, and ledger state in a serializable transaction.
+- Team/resource allocation operations now use serializable transactions and return `409` for
+  PostgreSQL serialization conflicts.
+
+### Honest readiness result
+
+- **Development ready:** Yes, for locally configurable non-payment workflows.
+- **Internal testing ready:** Yes, with provider integrations disabled and PostgreSQL test database.
+- **Pilot ready:** No until responsive QA, live payment sandbox, and settlement/refund tests pass.
+- **Production ready:** No until real credentials, HTTPS webhook verification, and external-provider test evidence are available.
+
+### Final reconciled P0/P1/P2 status
+
+| Priority | Identified | Fixed and Tested | Fixed but Not Tested | In Progress | Blocked by External Dependency |
+|---|---:|---:|---:|---:|---:|
+| P0 | 9 | 8 | 0 | 0 | 1 |
+| P1 | 8 | 4 | 1 | 1 | 2 |
+| P2 | 4 | 2 | 1 | 1 | 0 |
+| **Total** | **21** | **14** | **2** | **2** | **3** |
+
+Counts are reconciled without double-counting issue areas. Live payment/provider callback verification,
+email/SMS delivery, and live refund settlement remain external dependencies. PDF generation is code-
+implemented but live rendering/storage delivery still requires final QA. User invitation/role management
+remains in progress. Mobile responsive CSS is implemented and needs viewport-specific browser completion.

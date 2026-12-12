@@ -75,7 +75,9 @@ public enum BookingPaymentStatus
     PaymentCancelled,
     Confirmed,
     RefundPending,
-    Refunded
+    Refunded,
+    PaymentCapturedSeatUnavailable,
+    PaymentCapturedTripClosed
 }
 
 public enum RoutePointType

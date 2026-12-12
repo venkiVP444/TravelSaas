@@ -46,6 +46,10 @@ builder.Services.AddScoped<IFileStorageService, LocalFileStorageService>();
 // 3. Domain Services
 builder.Services.AddScoped<ITenantService, TenantService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IAuditLogService, AuditLogService>();
+builder.Services.AddScoped<IEmailNotificationProvider, SmtpEmailNotificationProvider>();
+builder.Services.AddScoped<ISmsNotificationProvider, TwilioSmsNotificationProvider>();
+builder.Services.AddSingleton<IReceiptPdfProvider, SimpleReceiptPdfProvider>();
 
 // 4. Database Configuration: PostgreSQL (Production / Dev default) with SQLite fallback
 var dbProvider = builder.Configuration["DatabaseProvider"] ?? "PostgreSQL";
@@ -67,10 +71,6 @@ builder.Services.AddDbContext<AppDbContext>(options =>
         var pgConn = defaultConnString ?? "Host=127.0.0.1;Port=5433;Database=travelsaas_dev;Username=postgres;Password=;Pooling=true;MinPoolSize=5;MaxPoolSize=100;";
         options.UseNpgsql(pgConn, npgsqlOptions =>
         {
-            npgsqlOptions.EnableRetryOnFailure(
-                maxRetryCount: 5,
-                maxRetryDelay: TimeSpan.FromSeconds(10),
-                errorCodesToAdd: null);
             npgsqlOptions.CommandTimeout(30);
         });
     }

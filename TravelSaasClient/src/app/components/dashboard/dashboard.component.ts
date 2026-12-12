@@ -92,7 +92,7 @@ import { DashboardStats } from '../../models/models';
           <div class="stat-number" [class.text-primary]="(stats()?.pendingBookingRequests ?? 0) > 0">{{ stats()?.pendingBookingRequests ?? 0 }}</div>
           <div class="stat-desc">
             <strong>Pending Booking Requests</strong>
-            <span>Public bookings awaiting agency confirmation</span>
+            <span>Public bookings awaiting payment confirmation</span>
           </div>
           <span class="stat-arrow">→</span>
         </div>

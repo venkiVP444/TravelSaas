@@ -448,6 +448,133 @@ input::placeholder, textarea::placeholder {
   color: var(--text-dim);
 }
 
+html,
+body,
+app-root {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.app-layout,
+.main-viewport,
+.dashboard-page,
+.trips-page,
+.create-trip-page,
+.trip-details-page,
+.payments-container,
+.team-page,
+.settings-page,
+.resources-page,
+.public-trip-page,
+.member-details-page {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.table-responsive,
+.table-card,
+.table-section,
+.figma-table,
+.payments-table,
+.member-table,
+.resources-table {
+  max-width: 100%;
+}
+
+@media (max-width: 1024px) {
+  .kpi-grid,
+  .secondary-grid,
+  .summary-grid,
+  .dashboard-grid,
+  .bottom-grid,
+  .package-details-row,
+  .tour-highlights-grid,
+  .form-grid-2,
+  .trip-layout,
+  .settings-shell {
+    grid-template-columns: 1fr !important;
+  }
+
+  .navbar,
+  .nav-links,
+  .page-header,
+  .header-actions,
+  .top-controls-bar,
+  .filter-and-search,
+  .toolbar,
+  .bm-row,
+  .form-row {
+    flex-wrap: wrap;
+  }
+
+  .settings-nav {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .table-responsive,
+  .table-section,
+  .table-card,
+  .payments-table,
+  .figma-table {
+    overflow-x: auto;
+  }
+
+  table {
+    min-width: 720px;
+  }
+
+  .modal-content,
+  .booking-modal,
+  .drawer-panel {
+    max-width: calc(100vw - 24px);
+  }
+}
+
+@media (max-width: 768px) {
+  .navbar {
+    height: auto;
+    min-height: 64px;
+    padding: 10px 12px;
+  }
+
+  .nav-links {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .page-header,
+  .header-actions,
+  .top-controls-bar,
+  .filter-and-search,
+  .toolbar,
+  .bm-row,
+  .form-row {
+    width: 100%;
+  }
+
+  .settings-nav {
+    grid-template-columns: 1fr;
+  }
+
+  .kpi-grid,
+  .secondary-grid,
+  .summary-grid,
+  .bottom-grid,
+  .package-details-row,
+  .tour-highlights-grid,
+  .form-grid-2 {
+    width: 100%;
+  }
+
+  .modal-content,
+  .booking-modal {
+    width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+  }
+}
+
 /* Common Button Styles */
 .btn {
   display: inline-flex;

@@ -16,11 +16,15 @@ public class PaymentsController : ControllerBase
 {
     private readonly AppDbContext _context;
     private readonly ITenantService _tenantService;
+    private readonly IAuditLogService _auditLog;
+    private readonly IReceiptPdfProvider _receiptPdf;
 
-    public PaymentsController(AppDbContext context, ITenantService tenantService)
+    public PaymentsController(AppDbContext context, ITenantService tenantService, IAuditLogService auditLog, IReceiptPdfProvider receiptPdf)
     {
         _context = context;
         _tenantService = tenantService;
+        _auditLog = auditLog;
+        _receiptPdf = receiptPdf;
     }
 
     [HttpGet]
@@ -70,6 +74,34 @@ public class PaymentsController : ControllerBase
         return Ok(list);
     }
 
+    [HttpGet("{id}/receipt.pdf")]
+    [Authorize(Policy = "AgencyRead")]
+    public async Task<IActionResult> DownloadReceiptPdf(Guid id)
+    {
+        var tenantId = _tenantService.GetCurrentTenantId();
+        var payment = await _context.Payments.FirstOrDefaultAsync(p =>
+            p.Id == id && p.TenantId == tenantId);
+        if (payment == null)
+        {
+            return NotFound(new { message = "Payment receipt not found." });
+        }
+
+        var customer = payment.TravellerName ??
+                       payment.MemberName ??
+                       "V4Journey Customer";
+        var description = payment.TripName ??
+                          payment.TripCode ??
+                          payment.PaymentType;
+        var pdf = _receiptPdf.GenerateReceiptPdf(
+            payment.ReceiptNumber ?? $"REC-{payment.Id:N}",
+            customer,
+            description,
+            payment.Amount,
+            payment.PaymentDate);
+        var fileName = $"Receipt_{payment.ReceiptNumber ?? payment.Id.ToString("N")}.pdf";
+        return File(pdf, "application/pdf", fileName);
+    }
+
     [HttpPost]
     [Authorize(Policy = "AgencyWrite")]
     public async Task<ActionResult<PaymentDto>> CreatePayment([FromBody] CreatePaymentRequest request)
@@ -77,6 +109,31 @@ public class PaymentsController : ControllerBase
         var tenantId = _tenantService.GetCurrentTenantId();
         Enum.TryParse<PaymentMode>(request.PaymentMode, true, out var mode);
         Enum.TryParse<PaymentStatus>(request.Status, true, out var status);
+
+        if (request.TripId.HasValue)
+        {
+            var tripExists = await _context.Trips.AnyAsync(t =>
+                t.Id == request.TripId.Value && t.TenantId == tenantId);
+            if (!tripExists)
+            {
+                return NotFound(new { message = "Trip not found in this organization." });
+            }
+        }
+
+        if (request.MemberId.HasValue)
+        {
+            var memberExists = await _context.Members.AnyAsync(m =>
+                m.Id == request.MemberId.Value && m.TenantId == tenantId);
+            if (!memberExists)
+            {
+                return NotFound(new { message = "Team member not found in this organization." });
+            }
+        }
+
+        if (request.Amount <= 0)
+        {
+            return BadRequest(new { message = "Payment amount must be greater than zero." });
+        }
 
         var count = await _context.Payments.CountAsync() + 1;
         var receipt = $"REC-{DateTime.UtcNow.Year}{count:D4}";
@@ -102,6 +159,11 @@ public class PaymentsController : ControllerBase
 
         _context.Payments.Add(payment);
         await _context.SaveChangesAsync();
+        await _auditLog.LogAsync(
+            "Create",
+            "Payment",
+            payment.Id,
+            $"Created {payment.PaymentType} payment {payment.ReceiptNumber} for amount {payment.Amount:0.00}");
 
         return Ok(new PaymentDto(
             payment.Id,

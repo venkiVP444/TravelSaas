@@ -91,7 +91,13 @@ public class AppDbContext : DbContext
             .IsUnique();
 
         modelBuilder.Entity<Trip>()
-            .HasIndex(t => t.PublicSlug);
+            .HasIndex(t => t.PublicSlug)
+            .IsUnique();
+
+        modelBuilder.Entity<Trip>()
+            .ToTable(t => t.HasCheckConstraint(
+                "CK_Trips_BookedSeatsCapacity",
+                "\"IsUnlimitedSeats\" OR (\"BookedSeats\" >= 0 AND \"BookedSeats\" <= \"TotalSeats\")"));
 
         // Entity Relationships and Cascades
         modelBuilder.Entity<Trip>()

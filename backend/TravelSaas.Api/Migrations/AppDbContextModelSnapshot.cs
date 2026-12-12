@@ -831,12 +831,16 @@ namespace TravelSaas.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PublicSlug");
+                    b.HasIndex("PublicSlug")
+                        .IsUnique();
 
                     b.HasIndex("TenantId", "TripCode")
                         .IsUnique();
 
-                    b.ToTable("Trips");
+                    b.ToTable("Trips", t =>
+                        {
+                            t.HasCheckConstraint("CK_Trips_BookedSeatsCapacity", "\"IsUnlimitedSeats\" OR (\"BookedSeats\" >= 0 AND \"BookedSeats\" <= \"TotalSeats\")");
+                        });
                 });
 
             modelBuilder.Entity("TravelSaas.Api.Domain.Entities.TripExpense", b =>

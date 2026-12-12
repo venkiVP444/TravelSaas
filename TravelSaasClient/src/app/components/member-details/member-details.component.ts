@@ -776,31 +776,36 @@ export class MemberDetailsComponent implements OnInit {
   }
 
   downloadReceipt(p: PaymentItem) {
-    // Generate text/csv receipt for immediate real download
-    const content = `RECEIPT - V4JOURNEY TRAVEL SAAS
-Receipt No: ${p.receiptNumber || 'REC-2026-001'}
-Date: ${new Date(p.paymentDate).toLocaleDateString()}
-Team Member: ${p.memberName}
-Trip: ${p.tripCode} - ${p.tripName}
-Period: ${p.workingPeriod}
-Payment Mode: ${p.paymentMode}
-Amount Paid: Rs. ${p.amount}
-Balance: Rs. ${p.balance}
-Status: ${p.status}
-Issued By: V4Journey Operations`;
-
-    const blob = new Blob([content], { type: 'text/plain' });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Receipt_${p.receiptNumber || 'payout'}.txt`;
-    a.click();
-    window.URL.revokeObjectURL(url);
-    this.toast.success('Receipt downloaded.');
+    this.api.downloadPaymentReceiptPdf(
+      p.id,
+      `Receipt_${p.receiptNumber || p.id}.pdf`
+    );
+    this.toast.success('Receipt PDF download started.');
   }
 
   exportPayments() {
-    this.toast.info('Exporting payment ledger.');
+    const rows = this.filteredPayments();
+    const header = ['Receipt','Trip','Amount','Balance','Mode','Status','Date'];
+    const csv = [
+      header.join(','),
+      ...rows.map(p => [
+        p.receiptNumber || '',
+        p.tripName || p.tripCode || '',
+        p.amount,
+        p.balance,
+        p.paymentMode,
+        p.status,
+        p.paymentDate
+      ].map(value => `"${String(value ?? '').replace(/"/g, '""')}"`).join(','))
+    ].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = window.URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `Payment_Ledger_${this.member()?.memberCode || 'member'}.csv`;
+    anchor.click();
+    window.URL.revokeObjectURL(url);
+    this.toast.success('Payment ledger exported.');
   }
 
   viewAttachment() {

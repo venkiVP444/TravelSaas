@@ -17,12 +17,14 @@ public class SettingsController : ControllerBase
 {
     private readonly AppDbContext _context;
     private readonly ITenantService _tenantService;
+    private readonly IAuditLogService _auditLog;
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
-    public SettingsController(AppDbContext context, ITenantService tenantService)
+    public SettingsController(AppDbContext context, ITenantService tenantService, IAuditLogService auditLog)
     {
         _context = context;
         _tenantService = tenantService;
+        _auditLog = auditLog;
     }
 
     [HttpGet("organization")]
@@ -94,6 +96,8 @@ public class SettingsController : ControllerBase
 
         tenant.ProfileJson = JsonSerializer.Serialize(stored, JsonOpts);
         await _context.SaveChangesAsync();
+        await _auditLog.LogAsync("Update", "Organization", tenant.Id,
+            "Updated organization profile and business branding.");
 
         var profileDto = new OrganizationProfileDto(
             tenant.Name,
@@ -134,6 +138,8 @@ public class SettingsController : ControllerBase
         var normalized = NormalizePreferences(request);
         user.PreferencesJson = JsonSerializer.Serialize(normalized, JsonOpts);
         await _context.SaveChangesAsync();
+        await _auditLog.LogAsync("Update", "Preferences", user.Id,
+            "Updated user display, theme, regional, currency, and notification preferences.");
 
         return Ok(normalized);
     }

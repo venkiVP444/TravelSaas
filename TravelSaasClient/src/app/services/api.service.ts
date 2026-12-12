@@ -371,6 +371,24 @@ export class ApiService {
       .pipe(catchError(this.handleError));
   }
 
+  getPaymentReceiptPdfUrl(paymentId: string): string {
+    return `${this.baseUrl}/payments/${paymentId}/receipt.pdf`;
+  }
+
+  downloadPaymentReceiptPdf(paymentId: string, fileName: string): void {
+    this.http.get(`${this.baseUrl}/payments/${paymentId}/receipt.pdf`, {
+      headers: this.getHeaders(),
+      responseType: 'blob'
+    }).subscribe(blob => {
+      const url = window.URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = fileName;
+      anchor.click();
+      window.URL.revokeObjectURL(url);
+    });
+  }
+
   // Custom Fields
   getCustomFields(entity?: string, includeArchived = false): Observable<CustomField[]> {
     let params = new HttpParams();
