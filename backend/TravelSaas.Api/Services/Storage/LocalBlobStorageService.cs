@@ -99,10 +99,15 @@ public class LocalBlobStorageService : IBlobStorageService
 
     public Task<bool> DeleteFileAsync(string fileUrl, Guid tenantId)
     {
+        var root = GetUploadsRoot();
         var relative = fileUrl.TrimStart('/');
-        var fullPath = Path.Combine(_env.ContentRootPath, relative.Replace('/', Path.DirectorySeparatorChar));
+        if (relative.StartsWith("uploads/", StringComparison.OrdinalIgnoreCase))
+        {
+            relative = relative.Substring("uploads/".Length);
+        }
+        var fullPath = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
 
-        if (!fullPath.Contains(tenantId.ToString()))
+        if (!fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !fullPath.Contains(tenantId.ToString()))
         {
             return Task.FromResult(false);
         }
@@ -114,6 +119,30 @@ public class LocalBlobStorageService : IBlobStorageService
         }
 
         return Task.FromResult(false);
+    }
+
+    public Task<bool> ExistsAsync(string fileUrl, Guid tenantId)
+    {
+        var root = GetUploadsRoot();
+        var relative = fileUrl.TrimStart('/');
+        if (relative.StartsWith("uploads/", StringComparison.OrdinalIgnoreCase))
+        {
+            relative = relative.Substring("uploads/".Length);
+        }
+        var fullPath = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
+
+        if (!fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase) || (!fullPath.Contains(tenantId.ToString()) && !fullPath.Contains("common")))
+        {
+            return Task.FromResult(false);
+        }
+
+        return Task.FromResult(File.Exists(fullPath));
+    }
+
+    public Task<string?> GetPresignedDownloadUrlAsync(string fileUrl, Guid tenantId, TimeSpan? expiresIn = null)
+    {
+        // Local filesystem storage does not issue S3 presigned URLs directly; use API authenticated endpoints or SignedDocumentUrlService for PDFs.
+        return Task.FromResult<string?>(null);
     }
 
     private static string GetMimeType(string extension) => extension.ToLowerInvariant() switch

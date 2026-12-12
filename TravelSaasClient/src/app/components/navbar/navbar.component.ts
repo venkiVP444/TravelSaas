@@ -329,6 +329,82 @@ import { AuthService } from '../../services/auth.service';
     .dropdown-item:hover {
       background: rgba(239, 68, 68, 0.1);
     }
+
+    @media (max-width: 1100px) {
+      .navbar {
+        height: auto;
+        min-height: 58px;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        padding: 10px 14px 6px;
+        gap: 8px;
+      }
+
+      .nav-left {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+        width: 100%;
+      }
+
+      .brand-logo {
+        padding-right: 145px;
+      }
+
+      .nav-links {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        flex-wrap: nowrap;
+        gap: 4px;
+        padding-bottom: 4px;
+        scrollbar-width: none;
+      }
+
+      .nav-links::-webkit-scrollbar {
+        display: none;
+      }
+
+      .nav-link {
+        white-space: nowrap;
+        flex-shrink: 0;
+        padding: 6px 10px;
+        font-size: 0.8rem;
+      }
+
+      .nav-link.active::after {
+        bottom: -2px;
+        left: 10px;
+        right: 10px;
+      }
+
+      .nav-right {
+        position: absolute;
+        top: 10px;
+        right: 14px;
+        gap: 8px;
+      }
+
+      .tenant-badge {
+        display: none;
+      }
+
+      .btn-create {
+        padding: 6px 11px;
+        font-size: 0.8rem;
+        gap: 5px;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .brand-subtitle {
+        display: none;
+      }
+
+      .brand-title {
+        font-size: 1rem;
+      }
+    }
   `]
 })
 export class NavbarComponent {

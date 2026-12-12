@@ -302,7 +302,7 @@ public class TripsController : ControllerBase
             }
         }
 
-        var allSchedules = trip.Schedules
+        var allSchedules = (trip.Schedules ?? Enumerable.Empty<TripItinerarySchedule>())
             .OrderBy(s => s.DayNumber)
             .ThenBy(s => s.SortOrder)
             .ThenBy(s => s.Id)
