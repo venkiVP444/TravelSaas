@@ -782,3 +782,82 @@ These items should be verified or resolved before treating the product as fully 
 - Domain enums: `backend/TravelSaas.Api/Domain/Enums/AppEnums.cs`
 - Existing implementation knowledge: `TRAVELSAAS_KNOWLEDGE_BASE.md`
 - Audit matrix: `PHASE0_AUDIT_AND_MATRIX.md`
+
+## 31. Live FigJam flow review
+
+The authenticated FigJam board `v4journey` was reviewed at node `23-953`. The checked-in Mermaid flow exports and the board confirm the intended product lifecycle:
+
+1. Executive Dashboard
+2. Trip Management List
+3. Create/Edit Trip
+4. Trip Details
+5. Trip Staging/Booking
+6. Public Trip Showcase
+7. Traveller and Payment intake
+8. Team-member assignment
+9. Day/vendor resource allocation
+10. Trip execution/completion
+
+The board also explicitly includes trip fields not to be treated as optional:
+
+- Trip type and status
+- Trip period and duration
+- Description
+- Created date and publish date
+- Last booking date
+- Total, booked, and not-booked seats
+- Adult/child pricing
+- Income, expenses, and profit
+
+The detailed traveller/node view specifies main-traveller and sub-traveller fields:
+
+- Traveller name
+- Age/gender
+- Food type
+- Contact number
+- Email
+- Pickup/drop location
+- Booking and booked-seat counts
+- Amount
+- Payment mode
+- Payment status
+- Balance
+
+The team-member node specifies:
+
+- Role
+- Contact number
+- License number
+- Work type
+- Food information
+- View-details and remove-member actions
+
+The resource allocation node specifies day, type, date/time, and vendor/rooms allocation.
+
+### Live-board gaps ranked for implementation
+
+#### P0
+
+- **Custom-field administration is not usable in the Settings UI.** The backend supports it, but the Figma flow requires it to be reachable and configurable.
+- **Seat confirmation is not concurrency-safe.** The live flow's seat rules require an atomic capacity reservation under simultaneous confirmations and direct traveller additions.
+- **Resource allocation is not transaction-safe.** Conflict checking must be coupled with assignment in one transaction.
+- **Authorization is role-insufficient.** `[Authorize]` alone does not implement a real Owner/Admin/Manager/Staff/Viewer matrix.
+- **No complete refund/cancellation finance lifecycle.** The board includes payment, status, and balance fields; the product needs reversals and refunds.
+
+#### P1
+
+- Replace native browser `prompt()` and `confirm()` status/archive/delete flows with typed confirmation dialogs and transition validation.
+- Complete date-change behavior: shift itinerary day dates and recheck team/resource allocations.
+- Add booking-review payment and capacity states to the trip staging workspace.
+- Add notification delivery for booking, payment, trip start, and traveller/team updates.
+- Generate printable invoices and team/traveller receipts.
+- Add online payment gateway, webhook verification, and reconciliation.
+- Add user invitation, role assignment, account activation, and login audit screens.
+
+#### P2
+
+- Separate estimated package revenue from actual collected payments in every dashboard/detail view.
+- Add read-only completed/canceled trip views.
+- Add audit filtering, pagination, actor/entity history, correlation IDs, and exports.
+- Add public-page share/SEO behavior and mobile/tablet layouts.
+- Expand integration tests to include tenant isolation, simultaneous bookings, conflict races, and public cutoffs.
