@@ -14,6 +14,12 @@ using TravelSaas.Api.Services.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Request size ceiling (20MB accommodates 15MB upload cap while mitigating oversized payload DoS)
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = 20 * 1024 * 1024;
+});
+
 // 1. Core Services & Proxy Forwarding
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
@@ -48,6 +54,10 @@ builder.Services.AddScoped<ITenantService, TenantService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IAuditLogService, AuditLogService>();
 var emailProviderMode = (builder.Configuration["Notifications:EmailProvider"] ?? "SMTP").Trim();
+if (builder.Environment.IsProduction() && emailProviderMode.Equals("LocalTest", StringComparison.OrdinalIgnoreCase))
+{
+    throw new InvalidOperationException("CRITICAL SECURITY ERROR: Notifications__EmailProvider cannot be 'LocalTest' in Production.");
+}
 if (emailProviderMode.Equals("LocalTest", StringComparison.OrdinalIgnoreCase))
 {
     builder.Services.AddSingleton<IEmailNotificationProvider, LocalTestEmailNotificationProvider>();
@@ -57,6 +67,10 @@ else
     builder.Services.AddScoped<IEmailNotificationProvider, SmtpEmailNotificationProvider>();
 }
 var smsProviderMode = (builder.Configuration["Notifications:SmsProvider"] ?? "Twilio").Trim();
+if (builder.Environment.IsProduction() && smsProviderMode.Equals("LocalTest", StringComparison.OrdinalIgnoreCase))
+{
+    throw new InvalidOperationException("CRITICAL SECURITY ERROR: Notifications__SmsProvider cannot be 'LocalTest' in Production.");
+}
 if (smsProviderMode.Equals("LocalTest", StringComparison.OrdinalIgnoreCase))
 {
     builder.Services.AddSingleton<ISmsNotificationProvider, LocalTestSmsNotificationProvider>();
@@ -66,6 +80,10 @@ else
     builder.Services.AddScoped<ISmsNotificationProvider, TwilioSmsNotificationProvider>();
 }
 builder.Services.AddScoped<INotificationDispatcher, NotificationDispatcher>();
+if (builder.Configuration.GetValue<bool?>("Notifications:EnableBackgroundWorker") ?? true)
+{
+    builder.Services.AddHostedService<NotificationOutboxWorker>();
+}
 builder.Services.AddSingleton<ISignedDocumentUrlService, SignedDocumentUrlService>();
 builder.Services.AddSingleton<IReceiptPdfProvider, SimpleReceiptPdfProvider>();
 
@@ -232,17 +250,24 @@ app.MapGet("/health", () => Results.Ok(new
     timestamp = DateTime.UtcNow
 })).AllowAnonymous();
 
-app.MapGet("/health/ready", async (AppDbContext db) =>
+app.MapGet("/health/ready", async (AppDbContext db, IConfiguration cfg) =>
 {
     var canConnect = await db.Database.CanConnectAsync();
+    var storageMode = (cfg["Storage:Provider"] ?? "Local").Trim();
+    var storageReady = storageMode.Equals("S3", StringComparison.OrdinalIgnoreCase)
+        ? !string.IsNullOrWhiteSpace(cfg["Storage:S3:Bucket"])
+        : Directory.Exists(uploadsPath);
+    var healthy = canConnect && storageReady;
     var result = new
     {
-        status = canConnect ? "Healthy" : "Unhealthy",
-        provider = db.Database.ProviderName,
+        status = healthy ? "Healthy" : "Unhealthy",
         databaseCanConnect = canConnect,
+        storageMode,
+        storageReady,
+        notificationWorkerEnabled = cfg.GetValue<bool?>("Notifications:EnableBackgroundWorker") ?? true,
         timestamp = DateTime.UtcNow
     };
-    return canConnect ? Results.Ok(result) : Results.Problem(title: "Database connection unavailable", statusCode: 503);
+    return healthy ? Results.Ok(result) : Results.Problem(title: "Service readiness check failed", statusCode: 503);
 }).AllowAnonymous();
 
 // 13. Database Schema and Initial Seed Execution
