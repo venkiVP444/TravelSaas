@@ -18,17 +18,23 @@ public class PublicTripsController : ControllerBase
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfiguration _configuration;
     private readonly IFileStorageService _fileStorage;
+    private readonly INotificationDispatcher _notifications;
+    private readonly ILogger<PublicTripsController> _logger;
 
     public PublicTripsController(
         AppDbContext context,
         IHttpClientFactory httpClientFactory,
         IConfiguration configuration,
-        IFileStorageService fileStorage)
+        IFileStorageService fileStorage,
+        INotificationDispatcher notifications,
+        ILogger<PublicTripsController> logger)
     {
         _context = context;
         _httpClientFactory = httpClientFactory;
         _configuration = configuration;
         _fileStorage = fileStorage;
+        _notifications = notifications;
+        _logger = logger;
     }
 
     [HttpGet("/api/public/files/{tenantId:guid}/{folder}/{fileName}")]
@@ -523,6 +529,79 @@ public class PublicTripsController : ControllerBase
             null));
     }
 
+    [HttpPost("{slug}/payment/verify")]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthPolicy")]
+    [AllowAnonymous]
+    public async Task<IActionResult> VerifyCheckoutPayment(
+        string slug,
+        [FromBody] VerifyRazorpayPaymentRequest request)
+    {
+        var keySecret = _configuration["Payments:Razorpay:KeySecret"];
+        if (string.IsNullOrWhiteSpace(keySecret))
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new { message = "Online payment verification is not configured." });
+        }
+
+        if (string.IsNullOrWhiteSpace(request.RazorpayOrderId) ||
+            string.IsNullOrWhiteSpace(request.RazorpayPaymentId) ||
+            string.IsNullOrWhiteSpace(request.RazorpaySignature))
+        {
+            return BadRequest(new { message = "Order ID, payment ID, and signature are required." });
+        }
+
+        var trip = await _context.Trips.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(t => t.PublicSlug == slug && t.IsPublished);
+        if (trip == null)
+        {
+            return NotFound(new { message = "This trip is not publicly available." });
+        }
+
+        var booking = await _context.BookingRequests.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(b =>
+                b.Id == request.BookingId &&
+                b.TripId == trip.Id &&
+                b.TenantId == trip.TenantId);
+        if (booking == null)
+        {
+            return NotFound(new { message = "Booking not found." });
+        }
+
+        var payment = await _context.BookingPayments.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(p =>
+                p.BookingRequestId == booking.Id &&
+                p.TenantId == trip.TenantId &&
+                p.ExternalReference == request.RazorpayOrderId.Trim());
+        if (payment == null)
+        {
+            return NotFound(new { message = "Payment order does not match this booking." });
+        }
+
+        if (!RazorpaySignatureService.VerifyCheckoutSignature(
+                request.RazorpayOrderId,
+                request.RazorpayPaymentId,
+                request.RazorpaySignature,
+                keySecret))
+        {
+            return Unauthorized(new { message = "Invalid payment signature. Booking remains unconfirmed." });
+        }
+
+        var expectedMinor = decimal.ToInt64(decimal.Round(booking.TotalAmount * 100, MidpointRounding.AwayFromZero));
+        await ConfirmVerifiedBookingPayment(payment, request.RazorpayPaymentId.Trim(), expectedMinor, "INR");
+
+        var refreshed = await _context.BookingRequests.IgnoreQueryFilters()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(b => b.Id == booking.Id);
+        return Ok(new
+        {
+            bookingId = booking.Id,
+            status = refreshed?.Status.ToString() ?? booking.Status.ToString(),
+            paymentStatus = refreshed?.PaymentStatus.ToString() ?? booking.PaymentStatus.ToString(),
+            paymentReference = request.RazorpayPaymentId.Trim(),
+            message = "Payment signature verified and booking confirmation processed."
+        });
+    }
+
     [HttpPost("/api/public/payments/{provider}/callback")]
     [AllowAnonymous]
     public async Task<IActionResult> PaymentCallback(string provider)
@@ -533,11 +612,16 @@ public class PublicTripsController : ControllerBase
         }
 
         var webhookSecret = _configuration["Payments:Razorpay:WebhookSecret"];
-        var signature = Request.Headers["X-Razorpay-Signature"].ToString();
-        if (string.IsNullOrWhiteSpace(webhookSecret) || string.IsNullOrWhiteSpace(signature))
+        if (string.IsNullOrWhiteSpace(webhookSecret))
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
                 new { message = "Payment webhook verification is not configured." });
+        }
+
+        var signature = Request.Headers["X-Razorpay-Signature"].ToString();
+        if (string.IsNullOrWhiteSpace(signature))
+        {
+            return Unauthorized(new { message = "Missing payment webhook signature." });
         }
 
         Request.EnableBuffering();
@@ -545,193 +629,461 @@ public class PublicTripsController : ControllerBase
         var rawBody = await reader.ReadToEndAsync();
         Request.Body.Position = 0;
 
-        using var hmac = new System.Security.Cryptography.HMACSHA256(
-            System.Text.Encoding.UTF8.GetBytes(webhookSecret));
-        var computed = Convert.ToHexString(hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(rawBody))).ToLowerInvariant();
-        if (!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
-                System.Text.Encoding.UTF8.GetBytes(computed),
-                System.Text.Encoding.UTF8.GetBytes(signature.ToLowerInvariant())))
+        if (!RazorpaySignatureService.VerifyWebhookSignature(rawBody, signature, webhookSecret))
         {
             return Unauthorized(new { message = "Invalid payment webhook signature." });
         }
 
-        using var document = System.Text.Json.JsonDocument.Parse(rawBody);
-        var root = document.RootElement;
-        if (!root.TryGetProperty("event", out var eventElement))
+        var payloadHash = RazorpaySignatureService.ComputeSha256Hex(rawBody);
+        var eventIdHeader = Request.Headers["X-Razorpay-Event-Id"].ToString().Trim();
+        var eventId = string.IsNullOrWhiteSpace(eventIdHeader) ? $"sha256:{payloadHash}" : eventIdHeader;
+
+        System.Text.Json.JsonDocument document;
+        try
         {
-            return Ok(new { message = "Webhook acknowledged; event does not confirm payment." });
+            document = System.Text.Json.JsonDocument.Parse(rawBody);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return BadRequest(new { message = "Malformed webhook JSON payload." });
         }
 
-        var eventName = eventElement.GetString();
-        if (eventName == "payment.failed" ||
-            eventName == "payment.cancelled" ||
-            eventName == "refund.processed")
+        using (document)
         {
-            var rootEntity = root
-                .GetProperty("payload")
-                .GetProperty(eventName == "refund.processed" ? "refund" : "payment")
-                .GetProperty("entity");
-            var lifecycleOrderId = rootEntity.TryGetProperty("order_id", out var orderElement)
-                ? orderElement.GetString()
-                : null;
-            var externalId = rootEntity.TryGetProperty("id", out var externalElement)
-                ? externalElement.GetString()
-                : null;
-            var lifecyclePayment = await _context.BookingPayments.IgnoreQueryFilters()
-                .FirstOrDefaultAsync(p =>
-                    p.ExternalReference == lifecycleOrderId ||
-                    p.ProviderTransactionId == externalId);
-            if (lifecyclePayment != null)
+            var root = document.RootElement;
+            if (!root.TryGetProperty("event", out var eventElement) ||
+                eventElement.ValueKind != System.Text.Json.JsonValueKind.String)
             {
-                var booking = await _context.BookingRequests.IgnoreQueryFilters()
-                    .FirstOrDefaultAsync(b => b.Id == lifecyclePayment.BookingRequestId);
-                if (eventName == "payment.failed")
-                {
-                    if (lifecyclePayment.Status != BookingPaymentStatus.Confirmed &&
-                        booking?.Status != BookingRequestStatus.Confirmed)
-                    {
-                        lifecyclePayment.Status = BookingPaymentStatus.PaymentFailed;
-                        booking!.PaymentStatus = BookingPaymentStatus.PaymentFailed;
-                    }
-                }
-                else if (eventName == "payment.cancelled")
-                {
-                    if (lifecyclePayment.Status != BookingPaymentStatus.Confirmed &&
-                        booking?.Status != BookingRequestStatus.Confirmed)
-                    {
-                        lifecyclePayment.Status = BookingPaymentStatus.PaymentCancelled;
-                        booking!.PaymentStatus = BookingPaymentStatus.PaymentCancelled;
-                    }
-                }
-                else
-                {
-                    if (booking != null && lifecyclePayment.Status != BookingPaymentStatus.Refunded)
-                    {
-                        await using var refundTransaction =
-                            await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+                return Ok(new { message = "Webhook acknowledged; event does not confirm payment." });
+            }
 
-                        var trip = await _context.Trips.IgnoreQueryFilters()
-                            .FirstOrDefaultAsync(t => t.Id == lifecyclePayment.TripId);
-                        var refundAmountMinor = rootEntity.TryGetProperty("amount", out var refundAmountElement)
-                            ? refundAmountElement.TryGetInt64(out var parsedMinor) ? parsedMinor : 0
+            var eventName = eventElement.GetString() ?? string.Empty;
+
+            // Duplicate webhook event protection (persisted unique constraint on Provider + EventId)
+            var existingEvent = await _context.PaymentWebhookEvents
+                .FirstOrDefaultAsync(e => e.Provider == "Razorpay" && e.EventId == eventId);
+            if (existingEvent != null)
+            {
+                existingEvent.AttemptCount += 1;
+                await _context.SaveChangesAsync();
+                return Ok(new
+                {
+                    status = "duplicate",
+                    eventId,
+                    message = "Webhook event already processed."
+                });
+            }
+
+            var webhookRecord = new PaymentWebhookEvent
+            {
+                Provider = "Razorpay",
+                EventId = eventId,
+                EventType = eventName,
+                Status = "Received",
+                PayloadHash = payloadHash,
+                ReceivedAt = DateTime.UtcNow
+            };
+            _context.PaymentWebhookEvents.Add(webhookRecord);
+            await _context.SaveChangesAsync();
+
+            try
+            {
+                if (eventName == "payment.failed" ||
+                    eventName == "payment.cancelled" ||
+                    eventName == "refund.processed" ||
+                    eventName == "refund.failed")
+                {
+                    var entityKey = (eventName == "refund.processed" || eventName == "refund.failed") ? "refund" : "payment";
+                    if (!root.TryGetProperty("payload", out var payloadEl) ||
+                        !payloadEl.TryGetProperty(entityKey, out var wrapperEl) ||
+                        !wrapperEl.TryGetProperty("entity", out var rootEntity))
+                    {
+                        webhookRecord.Status = "Failed";
+                        webhookRecord.ErrorMessage = $"Missing payload.{entityKey}.entity";
+                        webhookRecord.ProcessedAt = DateTime.UtcNow;
+                        await _context.SaveChangesAsync();
+                        return BadRequest(new { message = webhookRecord.ErrorMessage });
+                    }
+
+                    var lifecycleOrderId = rootEntity.TryGetProperty("order_id", out var orderElement)
+                        ? orderElement.GetString()
+                        : null;
+                    var externalId = rootEntity.TryGetProperty("id", out var externalElement)
+                        ? externalElement.GetString()
+                        : null;
+                    var paymentIdForRefund = rootEntity.TryGetProperty("payment_id", out var payIdEl)
+                        ? payIdEl.GetString()
+                        : null;
+
+                    webhookRecord.ExternalOrderId = lifecycleOrderId;
+                    if (entityKey == "refund")
+                    {
+                        webhookRecord.ExternalRefundId = externalId;
+                        webhookRecord.ExternalPaymentId = paymentIdForRefund;
+                    }
+                    else
+                    {
+                        webhookRecord.ExternalPaymentId = externalId;
+                    }
+
+                    var lifecyclePayment = await _context.BookingPayments.IgnoreQueryFilters()
+                        .FirstOrDefaultAsync(p =>
+                            (!string.IsNullOrWhiteSpace(lifecycleOrderId) && p.ExternalReference == lifecycleOrderId) ||
+                            (!string.IsNullOrWhiteSpace(paymentIdForRefund) && p.ProviderTransactionId == paymentIdForRefund) ||
+                            (!string.IsNullOrWhiteSpace(externalId) && p.ProviderTransactionId == externalId));
+
+                    if (lifecyclePayment == null)
+                    {
+                        webhookRecord.Status = "Ignored";
+                        webhookRecord.ErrorMessage = "No matching booking payment found.";
+                        webhookRecord.ProcessedAt = DateTime.UtcNow;
+                        await _context.SaveChangesAsync();
+                        return Ok(new { message = "Payment lifecycle event recorded; no matching payment." });
+                    }
+
+                    webhookRecord.TenantId = lifecyclePayment.TenantId;
+                    var booking = await _context.BookingRequests.IgnoreQueryFilters()
+                        .FirstOrDefaultAsync(b => b.Id == lifecyclePayment.BookingRequestId);
+
+                    if (eventName == "payment.failed")
+                    {
+                        if (lifecyclePayment.Status != BookingPaymentStatus.Confirmed &&
+                            (booking == null || booking.Status != BookingRequestStatus.Confirmed))
+                        {
+                            lifecyclePayment.Status = BookingPaymentStatus.PaymentFailed;
+                            lifecyclePayment.FailureReason = "Payment failed at provider.";
+                            if (booking != null)
+                            {
+                                booking.PaymentStatus = BookingPaymentStatus.PaymentFailed;
+                            }
+                        }
+                    }
+                    else if (eventName == "payment.cancelled")
+                    {
+                        if (lifecyclePayment.Status != BookingPaymentStatus.Confirmed &&
+                            (booking == null || booking.Status != BookingRequestStatus.Confirmed))
+                        {
+                            lifecyclePayment.Status = BookingPaymentStatus.PaymentCancelled;
+                            lifecyclePayment.FailureReason = "Payment cancelled at provider.";
+                            if (booking != null)
+                            {
+                                booking.PaymentStatus = BookingPaymentStatus.PaymentCancelled;
+                            }
+                        }
+                    }
+                    else if (eventName == "refund.failed")
+                    {
+                        var refundRecord = !string.IsNullOrWhiteSpace(externalId)
+                            ? await _context.BookingRefunds.IgnoreQueryFilters()
+                                .FirstOrDefaultAsync(r => r.TenantId == lifecyclePayment.TenantId && r.ProviderRefundId == externalId)
+                            : null;
+                        if (refundRecord != null)
+                        {
+                            refundRecord.Status = "Failed";
+                            refundRecord.FailureReason = "Provider reported refund failure.";
+                            refundRecord.UpdatedAt = DateTime.UtcNow;
+                        }
+                        if (lifecyclePayment.Status != BookingPaymentStatus.Refunded)
+                        {
+                            lifecyclePayment.Status = BookingPaymentStatus.RefundFailed;
+                            lifecyclePayment.FailureReason = "Provider reported refund failure.";
+                            if (booking != null)
+                            {
+                                booking.PaymentStatus = BookingPaymentStatus.RefundFailed;
+                            }
+                        }
+                    }
+                    else if (eventName == "refund.processed" && booking != null)
+                    {
+                        var refundAmountMinor = rootEntity.TryGetProperty("amount", out var refundAmountElement) &&
+                                                refundAmountElement.TryGetInt64(out var parsedMinor)
+                            ? parsedMinor
                             : 0;
                         var refundAmount = refundAmountMinor > 0
                             ? Math.Round(refundAmountMinor / 100m, 2, MidpointRounding.AwayFromZero)
-                            : booking.PaidAmount;
-                        var fullRefund = refundAmount >= booking.PaidAmount;
+                            : Math.Max(0, lifecyclePayment.Amount - lifecyclePayment.RefundedAmount);
 
-                        if (trip != null)
-                        {
-                            var passengers = await _context.TripMembers
-                                .IgnoreQueryFilters()
-                                .Where(m => m.BookingRequestId == booking.Id)
-                                .ToListAsync();
-
-                            if (fullRefund)
-                            {
-                                var releasedSeats = passengers.Count;
-                                if (releasedSeats == 0)
-                                {
-                                    releasedSeats = booking.AdultCount + booking.ChildCount;
-                                }
-                                foreach (var passenger in passengers)
-                                {
-                                    passenger.BookingStatus = "Cancelled";
-                                    passenger.PaymentStatus = PaymentStatus.Refunded;
-                                }
-                                if (!trip.IsUnlimitedSeats)
-                                {
-                                    trip.BookedSeats = Math.Max(0, trip.BookedSeats - releasedSeats);
-                                }
-                                booking.Status = BookingRequestStatus.Cancelled;
-                                booking.PaidAmount = 0;
-                            }
-                            else
-                            {
-                                booking.PaidAmount = Math.Max(0, booking.PaidAmount - refundAmount);
-                                foreach (var passenger in passengers)
-                                {
-                                    passenger.PaidAmount = Math.Max(0, passenger.PaidAmount -
-                                        Math.Min(passenger.PaidAmount, refundAmount / Math.Max(1, passengers.Count)));
-                                    passenger.BalanceAmount = Math.Max(0,
-                                        passenger.TotalAmount - passenger.PaidAmount);
-                                    passenger.PaymentStatus = passenger.BalanceAmount <= 0
-                                        ? PaymentStatus.Paid
-                                        : PaymentStatus.Partial;
-                                }
-                            }
-
-                            booking.PaymentStatus = fullRefund
-                                ? BookingPaymentStatus.Refunded
-                                : BookingPaymentStatus.RefundPending;
-                            lifecyclePayment.Status = fullRefund
-                                ? BookingPaymentStatus.Refunded
-                                : BookingPaymentStatus.RefundPending;
-                            lifecyclePayment.UpdatedAt = DateTime.UtcNow;
-
-                            var ledgerPayments = await _context.Payments
-                                .IgnoreQueryFilters()
-                                .Where(p => p.TripId == trip.Id &&
-                                            p.ReceiptNumber == $"BOOK-{booking.Id:N}")
-                                .ToListAsync();
-                            foreach (var ledgerPayment in ledgerPayments)
-                            {
-                                ledgerPayment.Status = fullRefund
-                                    ? PaymentStatus.Refunded
-                                    : PaymentStatus.Partial;
-                                ledgerPayment.Balance = fullRefund
-                                    ? ledgerPayment.Amount
-                                    : Math.Max(0, ledgerPayment.Amount - refundAmount);
-                            }
-                            await _context.SaveChangesAsync();
-                            await refundTransaction.CommitAsync();
-                        }
+                        await ProcessVerifiedRefundAsync(
+                            lifecyclePayment,
+                            booking,
+                            externalId,
+                            refundAmount,
+                            $"webhook:{eventId}");
                     }
+
+                    lifecyclePayment.UpdatedAt = DateTime.UtcNow;
+                    webhookRecord.Status = "Processed";
+                    webhookRecord.ProcessedAt = DateTime.UtcNow;
+                    await _context.SaveChangesAsync();
+                    return Ok(new { message = "Payment lifecycle event recorded.", eventId });
                 }
-                lifecyclePayment.UpdatedAt = DateTime.UtcNow;
+
+                if (eventName != "payment.captured")
+                {
+                    webhookRecord.Status = "Ignored";
+                    webhookRecord.ProcessedAt = DateTime.UtcNow;
+                    await _context.SaveChangesAsync();
+                    return Ok(new { message = "Webhook acknowledged; event does not confirm payment." });
+                }
+
+                if (!root.TryGetProperty("payload", out var capPayload) ||
+                    !capPayload.TryGetProperty("payment", out var capPayment) ||
+                    !capPayment.TryGetProperty("entity", out var capEntity))
+                {
+                    webhookRecord.Status = "Failed";
+                    webhookRecord.ErrorMessage = "Missing payload.payment.entity";
+                    webhookRecord.ProcessedAt = DateTime.UtcNow;
+                    await _context.SaveChangesAsync();
+                    return BadRequest(new { message = webhookRecord.ErrorMessage });
+                }
+
+                var orderId = capEntity.TryGetProperty("order_id", out var oEl) ? oEl.GetString() : null;
+                var transactionId = capEntity.TryGetProperty("id", out var tEl) ? tEl.GetString() : null;
+                var amountMinor = capEntity.TryGetProperty("amount", out var aEl) && aEl.TryGetInt64(out var amt) ? amt : -1;
+                var currency = capEntity.TryGetProperty("currency", out var cEl) ? cEl.GetString() : "INR";
+
+                webhookRecord.ExternalOrderId = orderId;
+                webhookRecord.ExternalPaymentId = transactionId;
+
+                if (string.IsNullOrWhiteSpace(orderId) || amountMinor <= 0)
+                {
+                    webhookRecord.Status = "Failed";
+                    webhookRecord.ErrorMessage = "Webhook missing order_id or valid amount.";
+                    webhookRecord.ProcessedAt = DateTime.UtcNow;
+                    await _context.SaveChangesAsync();
+                    return BadRequest(new { message = webhookRecord.ErrorMessage });
+                }
+
+                var payment = await _context.BookingPayments.IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(p => p.ExternalReference == orderId);
+                if (payment == null)
+                {
+                    webhookRecord.Status = "Failed";
+                    webhookRecord.ErrorMessage = "Payment order not associated with a booking.";
+                    webhookRecord.ProcessedAt = DateTime.UtcNow;
+                    await _context.SaveChangesAsync();
+                    return NotFound(new { message = "Payment order is not associated with a booking." });
+                }
+
+                webhookRecord.TenantId = payment.TenantId;
+                await ConfirmVerifiedBookingPayment(payment, transactionId, amountMinor, currency);
+
+                webhookRecord.Status = "Processed";
+                webhookRecord.ProcessedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
+                return Ok(new { message = "Payment verified and booking confirmation processed.", eventId });
             }
-            return Ok(new { message = "Payment lifecycle event recorded." });
+            catch (Exception ex)
+            {
+                webhookRecord.Status = "Failed";
+                webhookRecord.ErrorMessage = ex.Message.Length > 240 ? ex.Message[..240] : ex.Message;
+                webhookRecord.ProcessedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+                _logger.LogError(ex, "Webhook {EventId} ({EventType}) failed processing.", eventId, eventName);
+                throw;
+            }
         }
+    }
 
-        if (eventName != "payment.captured")
+    private async Task ProcessVerifiedRefundAsync(
+        BookingPayment lifecyclePayment,
+        BookingRequest booking,
+        string? providerRefundId,
+        decimal refundAmount,
+        string idempotencyKey)
+    {
+        if (refundAmount <= 0)
         {
-            return Ok(new { message = "Webhook acknowledged; event does not confirm payment." });
+            return;
         }
 
-        var orderId = root
-            .GetProperty("payload")
-            .GetProperty("payment")
-            .GetProperty("entity")
-            .GetProperty("order_id")
-            .GetString();
-        var transactionId = root
-            .GetProperty("payload")
-            .GetProperty("payment")
-            .GetProperty("entity")
-            .GetProperty("id")
-            .GetString();
-        var amountMinor = root
-            .GetProperty("payload")
-            .GetProperty("payment")
-            .GetProperty("entity")
-            .GetProperty("amount")
-            .GetInt64();
-
-        if (string.IsNullOrWhiteSpace(orderId))
+        // Duplicate refund callback protection
+        if (!string.IsNullOrWhiteSpace(providerRefundId))
         {
-            return BadRequest(new { message = "Webhook did not contain a payment order reference." });
+            var alreadyProcessed = await _context.BookingRefunds.IgnoreQueryFilters()
+                .AnyAsync(r =>
+                    r.TenantId == lifecyclePayment.TenantId &&
+                    r.ProviderRefundId == providerRefundId &&
+                    r.Status == "Processed");
+            if (alreadyProcessed)
+            {
+                return;
+            }
         }
 
-        var payment = await _context.BookingPayments.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(p => p.ExternalReference == orderId);
-        if (payment == null)
+        await using var refundTransaction =
+            await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+
+        var currentPayment = await _context.BookingPayments.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(p => p.Id == lifecyclePayment.Id);
+        if (currentPayment == null || currentPayment.Status == BookingPaymentStatus.Refunded)
         {
-            return NotFound(new { message = "Payment order is not associated with a booking." });
+            await refundTransaction.CommitAsync();
+            return;
         }
 
-        await ConfirmVerifiedBookingPayment(payment, transactionId, amountMinor);
-        return Ok(new { message = "Payment verified and booking confirmation processed." });
+        var remainingRefundable = Math.Max(0, currentPayment.Amount - currentPayment.RefundedAmount);
+        var effectiveRefund = Math.Min(remainingRefundable, refundAmount);
+        if (effectiveRefund <= 0)
+        {
+            await refundTransaction.CommitAsync();
+            return;
+        }
+
+        var newRefundedTotal = currentPayment.RefundedAmount + effectiveRefund;
+        var fullRefund = newRefundedTotal >= currentPayment.Amount;
+
+        var refundRecord = !string.IsNullOrWhiteSpace(providerRefundId)
+            ? await _context.BookingRefunds.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(r => r.TenantId == currentPayment.TenantId && r.ProviderRefundId == providerRefundId)
+            : null;
+        if (refundRecord == null)
+        {
+            refundRecord = new BookingRefund
+            {
+                TenantId = currentPayment.TenantId,
+                BookingPaymentId = currentPayment.Id,
+                BookingRequestId = booking.Id,
+                TripId = currentPayment.TripId,
+                Provider = currentPayment.Provider,
+                ProviderRefundId = providerRefundId,
+                IdempotencyKey = idempotencyKey,
+                Amount = effectiveRefund,
+                Currency = currentPayment.Currency,
+                RefundType = fullRefund ? "Full" : "Partial",
+                Status = "Processed",
+                ProcessedAt = DateTime.UtcNow,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+            _context.BookingRefunds.Add(refundRecord);
+        }
+        else
+        {
+            refundRecord.Status = "Processed";
+            refundRecord.Amount = effectiveRefund;
+            refundRecord.RefundType = fullRefund ? "Full" : "Partial";
+            refundRecord.ProcessedAt = DateTime.UtcNow;
+            refundRecord.UpdatedAt = DateTime.UtcNow;
+        }
+
+        var trip = await _context.Trips.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(t => t.Id == currentPayment.TripId);
+        if (trip != null)
+        {
+            var passengers = await _context.TripMembers.IgnoreQueryFilters()
+                .Where(m => m.BookingRequestId == booking.Id)
+                .ToListAsync();
+
+            if (fullRefund)
+            {
+                var releasedSeats = passengers.Count > 0
+                    ? passengers.Count
+                    : booking.AdultCount + booking.ChildCount;
+                foreach (var passenger in passengers)
+                {
+                    passenger.BookingStatus = "Cancelled";
+                    passenger.PaymentStatus = PaymentStatus.Refunded;
+                    passenger.PaidAmount = 0;
+                    passenger.BalanceAmount = passenger.TotalAmount;
+                }
+                if (!trip.IsUnlimitedSeats)
+                {
+                    trip.BookedSeats = Math.Max(0, trip.BookedSeats - releasedSeats);
+                }
+                booking.Status = BookingRequestStatus.Cancelled;
+                booking.PaidAmount = 0;
+            }
+            else
+            {
+                booking.PaidAmount = Math.Max(0, booking.PaidAmount - effectiveRefund);
+                var toAllocate = effectiveRefund;
+                foreach (var passenger in passengers)
+                {
+                    if (toAllocate <= 0) break;
+                    var deduct = Math.Min(passenger.PaidAmount, toAllocate);
+                    passenger.PaidAmount = Math.Max(0, passenger.PaidAmount - deduct);
+                    passenger.BalanceAmount = Math.Max(0, passenger.TotalAmount - passenger.PaidAmount);
+                    passenger.PaymentStatus = passenger.PaidAmount <= 0
+                        ? PaymentStatus.Refunded
+                        : PaymentStatus.Partial;
+                    toAllocate -= deduct;
+                }
+            }
+
+            // Record separate Refund ledger entry (idempotent by receipt number)
+            var refundReceipt = $"REF-{(string.IsNullOrWhiteSpace(providerRefundId) ? refundRecord.Id.ToString("N")[..10] : providerRefundId)}";
+            var refundLedgerExists = await _context.Payments.IgnoreQueryFilters()
+                .AnyAsync(p => p.TenantId == currentPayment.TenantId && p.ReceiptNumber == refundReceipt);
+            if (!refundLedgerExists)
+            {
+                _context.Payments.Add(new Payment
+                {
+                    TenantId = currentPayment.TenantId,
+                    TripId = trip.Id,
+                    TripCode = trip.TripCode,
+                    TripName = trip.Name,
+                    PaymentType = "Refund",
+                    TravellerName = booking.CustomerName,
+                    Amount = effectiveRefund,
+                    Balance = Math.Max(0, currentPayment.Amount - newRefundedTotal),
+                    PaymentMode = PaymentMode.Online,
+                    Status = PaymentStatus.Refunded,
+                    PaymentDate = DateTime.UtcNow,
+                    ReceiptNumber = refundReceipt,
+                    Notes = $"{(fullRefund ? "Full" : "Partial")} refund verified for booking {booking.Id:N}"
+                });
+            }
+
+            var originalLedger = await _context.Payments.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(p => p.TripId == trip.Id && p.ReceiptNumber == $"BOOK-{booking.Id:N}");
+            if (originalLedger != null)
+            {
+                originalLedger.Status = fullRefund ? PaymentStatus.Refunded : PaymentStatus.Partial;
+                originalLedger.Balance = Math.Min(originalLedger.Amount, newRefundedTotal);
+            }
+        }
+
+        currentPayment.RefundedAmount = newRefundedTotal;
+        currentPayment.ProviderRefundId = providerRefundId ?? currentPayment.ProviderRefundId;
+        currentPayment.RefundedAt = DateTime.UtcNow;
+        currentPayment.Status = fullRefund ? BookingPaymentStatus.Refunded : BookingPaymentStatus.PartiallyRefunded;
+        currentPayment.UpdatedAt = DateTime.UtcNow;
+        booking.PaymentStatus = currentPayment.Status;
+
+        _context.ActivityLogs.Add(new ActivityLog
+        {
+            TenantId = currentPayment.TenantId,
+            UserName = "Razorpay Webhook",
+            Action = fullRefund ? "RefundProcessed" : "PartialRefundProcessed",
+            EntityType = "BookingPayment",
+            EntityId = currentPayment.Id,
+            Description = $"{(fullRefund ? "Full" : "Partial")} refund of {effectiveRefund:0.00} {currentPayment.Currency} processed.",
+            Timestamp = DateTime.UtcNow
+        });
+
+        await _context.SaveChangesAsync();
+        await refundTransaction.CommitAsync();
+
+        // Dispatch refund confirmation notification (never fails the refund transaction)
+        if (!string.IsNullOrWhiteSpace(booking.Email))
+        {
+            try
+            {
+                await _notifications.EnqueueAndDispatchAsync(
+                    currentPayment.TenantId,
+                    "Email",
+                    "RefundConfirmation",
+                    booking.Email,
+                    $"Refund Processed - {currentPayment.Currency} {effectiveRefund:0.00}",
+                    $"Your {(fullRefund ? "full" : "partial")} refund of {currentPayment.Currency} {effectiveRefund:0.00} has been processed.",
+                    $"refund-email:{refundRecord.Id:N}");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("Refund confirmation notification failed for payment {PaymentId}: {Reason}", currentPayment.Id, ex.Message);
+            }
+        }
     }
 
     private async Task InitiateProviderRefundIfConfigured(
@@ -779,7 +1131,8 @@ public class PublicTripsController : ControllerBase
     private async Task ConfirmVerifiedBookingPayment(
         BookingPayment payment,
         string? providerTransactionId,
-        long amountMinor)
+        long amountMinor,
+        string? currency = "INR")
     {
         await using var transaction = await _context.Database.BeginTransactionAsync(
             System.Data.IsolationLevel.Serializable);
@@ -804,6 +1157,7 @@ public class PublicTripsController : ControllerBase
         }
 
         if (currentPayment.Status == BookingPaymentStatus.Refunded ||
+            currentPayment.Status == BookingPaymentStatus.PartiallyRefunded ||
             currentPayment.Status == BookingPaymentStatus.PaymentCancelled ||
             currentPayment.Status == BookingPaymentStatus.PaymentFailed ||
             currentPayment.Status == BookingPaymentStatus.PaymentCapturedTripClosed ||
@@ -816,6 +1170,18 @@ public class PublicTripsController : ControllerBase
         if (booking.Status == BookingRequestStatus.Confirmed &&
             currentPayment.Status == BookingPaymentStatus.Confirmed)
         {
+            await transaction.CommitAsync();
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(currency) &&
+            !string.Equals(currency.Trim(), currentPayment.Currency, StringComparison.OrdinalIgnoreCase))
+        {
+            currentPayment.Status = BookingPaymentStatus.PaymentFailed;
+            currentPayment.FailureReason = $"Payment currency mismatch (expected {currentPayment.Currency}, received {currency}).";
+            currentPayment.UpdatedAt = DateTime.UtcNow;
+            booking.PaymentStatus = BookingPaymentStatus.PaymentFailed;
+            await _context.SaveChangesAsync();
             await transaction.CommitAsync();
             return;
         }
@@ -1016,6 +1382,44 @@ public class PublicTripsController : ControllerBase
 
         await _context.SaveChangesAsync();
         await transaction.CommitAsync();
+
+        // Dispatch idempotent confirmation notifications (never rolls back a confirmed booking)
+        if (!string.IsNullOrWhiteSpace(booking.Email))
+        {
+            try
+            {
+                await _notifications.EnqueueAndDispatchAsync(
+                    trip.TenantId,
+                    "Email",
+                    "BookingConfirmation",
+                    booking.Email,
+                    $"Booking Confirmed - {trip.Name} ({trip.TripCode})",
+                    $"Hi {booking.CustomerName}, your booking for {trip.Name} is confirmed with {seatsNeededForTravellers} seat(s). Amount paid: {currentPayment.Currency} {booking.TotalAmount:0.00}.",
+                    $"booking-confirm-email:{booking.Id:N}");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("Booking confirmation email failed for booking {BookingId}: {Reason}", booking.Id, ex.Message);
+            }
+        }
+        if (!string.IsNullOrWhiteSpace(booking.Phone))
+        {
+            try
+            {
+                await _notifications.EnqueueAndDispatchAsync(
+                    trip.TenantId,
+                    "SMS",
+                    "PaymentReceipt",
+                    booking.Phone,
+                    "Payment Confirmed",
+                    $"V4Journey: Booking confirmed for {trip.Name}. Paid {currentPayment.Currency} {booking.TotalAmount:0.00}. Ref: {providerTransactionId ?? currentPayment.ExternalReference}.",
+                    $"booking-confirm-sms:{booking.Id:N}");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("Booking confirmation SMS failed for booking {BookingId}: {Reason}", booking.Id, ex.Message);
+            }
+        }
     }
 
     private async Task<ActionResult<BookingRequestDto>> BuildBookingResponse(

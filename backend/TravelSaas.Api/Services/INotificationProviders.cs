@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Mail;
 using System.Text;
@@ -14,9 +15,70 @@ public interface ISmsNotificationProvider
     Task SendAsync(string phoneNumber, string message, CancellationToken cancellationToken = default);
 }
 
+public sealed record PdfDocumentData(
+    string DocumentType,
+    string DocumentNumber,
+    string OrganizationName,
+    string CustomerName,
+    string? CustomerPhone,
+    string? CustomerEmail,
+    string TripCode,
+    string TripName,
+    string Description,
+    string Currency,
+    decimal Subtotal,
+    decimal TaxAmount,
+    decimal TotalAmount,
+    decimal PaidAmount,
+    decimal BalanceAmount,
+    string StatusLabel,
+    DateTime IssuedAtUtc,
+    IReadOnlyList<string>? LineItems = null);
+
 public interface IReceiptPdfProvider
 {
     byte[] GenerateReceiptPdf(string receiptNumber, string customerName, string description, decimal amount, DateTime paymentDate);
+    byte[] GenerateBrandedDocumentPdf(PdfDocumentData data);
+}
+
+public sealed class LocalTestEmailNotificationProvider : IEmailNotificationProvider
+{
+    public static ConcurrentQueue<(string Recipient, string Subject, DateTime SentAt)> SentMessages { get; } = new();
+
+    private readonly ILogger<LocalTestEmailNotificationProvider> _logger;
+
+    public LocalTestEmailNotificationProvider(ILogger<LocalTestEmailNotificationProvider> logger)
+    {
+        _logger = logger;
+    }
+
+    public Task SendAsync(string recipient, string subject, string body, CancellationToken cancellationToken = default)
+    {
+        SentMessages.Enqueue((NotificationDispatcher.MaskRecipient("Email", recipient), subject, DateTime.UtcNow));
+        _logger.LogInformation("[LocalTestEmail] Captured email to {MaskedRecipient} | Subject: {Subject}",
+            NotificationDispatcher.MaskRecipient("Email", recipient), subject);
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class LocalTestSmsNotificationProvider : ISmsNotificationProvider
+{
+    public static ConcurrentQueue<(string Recipient, int Length, DateTime SentAt)> SentMessages { get; } = new();
+
+    private readonly ILogger<LocalTestSmsNotificationProvider> _logger;
+
+    public LocalTestSmsNotificationProvider(ILogger<LocalTestSmsNotificationProvider> logger)
+    {
+        _logger = logger;
+    }
+
+    public Task SendAsync(string phoneNumber, string message, CancellationToken cancellationToken = default)
+    {
+        SentMessages.Enqueue((NotificationDispatcher.MaskRecipient("SMS", phoneNumber), message?.Length ?? 0, DateTime.UtcNow));
+        _logger.LogInformation("[LocalTestSms] Captured SMS to {MaskedRecipient} ({Length} chars)",
+            NotificationDispatcher.MaskRecipient("SMS", phoneNumber), message?.Length ?? 0);
+        return Task.CompletedTask;
+    }
 }
 
 public sealed class SmtpEmailNotificationProvider : IEmailNotificationProvider
@@ -106,15 +168,86 @@ public sealed class SimpleReceiptPdfProvider : IReceiptPdfProvider
 {
     public byte[] GenerateReceiptPdf(string receiptNumber, string customerName, string description, decimal amount, DateTime paymentDate)
     {
-        var text = $"Receipt {receiptNumber}\nCustomer: {customerName}\nDescription: {description}\nAmount: INR {amount:0.00}\nDate: {paymentDate:yyyy-MM-dd}";
-        var escaped = text.Replace("\\", "\\\\").Replace("(", "\\(").Replace(")", "\\)");
-        var stream = $"BT /F1 12 Tf 72 720 Td 14 TL ({escaped.Replace("\n", ") Tj T* (")}) Tj ET\n";
+        return GenerateBrandedDocumentPdf(new PdfDocumentData(
+            DocumentType: "PAYMENT RECEIPT",
+            DocumentNumber: receiptNumber,
+            OrganizationName: "V4Journey",
+            CustomerName: customerName,
+            CustomerPhone: null,
+            CustomerEmail: null,
+            TripCode: "-",
+            TripName: description,
+            Description: description,
+            Currency: "INR",
+            Subtotal: amount,
+            TaxAmount: 0,
+            TotalAmount: amount,
+            PaidAmount: amount,
+            BalanceAmount: 0,
+            StatusLabel: "Paid",
+            IssuedAtUtc: paymentDate));
+    }
+
+    public byte[] GenerateBrandedDocumentPdf(PdfDocumentData data)
+    {
+        var lines = new List<string>
+        {
+            $"{SanitizeAscii(data.OrganizationName).ToUpperInvariant()}  |  {SanitizeAscii(data.DocumentType)}",
+            "----------------------------------------------------------------",
+            $"Document No : {SanitizeAscii(data.DocumentNumber)}",
+            $"Issued (UTC): {data.IssuedAtUtc:yyyy-MM-dd HH:mm} UTC",
+            $"Status      : {SanitizeAscii(data.StatusLabel)}",
+            "----------------------------------------------------------------",
+            $"Customer    : {SanitizeAscii(data.CustomerName)}"
+        };
+
+        if (!string.IsNullOrWhiteSpace(data.CustomerPhone))
+            lines.Add($"Phone       : {SanitizeAscii(data.CustomerPhone)}");
+        if (!string.IsNullOrWhiteSpace(data.CustomerEmail))
+            lines.Add($"Email       : {SanitizeAscii(data.CustomerEmail)}");
+
+        lines.Add("----------------------------------------------------------------");
+        lines.Add($"Trip Code   : {SanitizeAscii(data.TripCode)}");
+        lines.Add($"Trip Name   : {SanitizeAscii(data.TripName)}");
+        if (!string.IsNullOrWhiteSpace(data.Description) && data.Description != data.TripName)
+            lines.Add($"Description : {SanitizeAscii(data.Description)}");
+
+        if (data.LineItems != null && data.LineItems.Count > 0)
+        {
+            lines.Add("----------------------------------------------------------------");
+            lines.Add("Travellers / Line Items:");
+            foreach (var item in data.LineItems.Take(24))
+            {
+                lines.Add($"  - {SanitizeAscii(item)}");
+            }
+        }
+
+        var currency = string.IsNullOrWhiteSpace(data.Currency) ? "INR" : data.Currency.Trim().ToUpperInvariant();
+        lines.Add("----------------------------------------------------------------");
+        lines.Add($"Subtotal    : {currency} {data.Subtotal:0.00}");
+        if (data.TaxAmount > 0)
+            lines.Add($"Tax         : {currency} {data.TaxAmount:0.00}");
+        lines.Add($"Total       : {currency} {data.TotalAmount:0.00}");
+        lines.Add($"Paid        : {currency} {data.PaidAmount:0.00}");
+        lines.Add($"Balance     : {currency} {data.BalanceAmount:0.00}");
+        lines.Add("----------------------------------------------------------------");
+        lines.Add("This is a system-generated document issued by " + SanitizeAscii(data.OrganizationName) + ".");
+
+        var contentBuilder = new StringBuilder();
+        contentBuilder.Append("BT\n/F1 10 Tf\n54 748 Td\n15 TL\n");
+        foreach (var line in lines)
+        {
+            contentBuilder.Append('(').Append(EscapePdfString(line)).Append(") Tj T*\n");
+        }
+        contentBuilder.Append("ET\n");
+        var stream = contentBuilder.ToString();
+
         var objects = new List<string>
         {
             "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
             "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
             "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj",
-            "4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj",
+            "4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Courier >> endobj",
             $"5 0 obj << /Length {Encoding.ASCII.GetByteCount(stream)} >> stream\n{stream}endstream\nendobj"
         };
 
@@ -136,5 +269,23 @@ public sealed class SimpleReceiptPdfProvider : IReceiptPdfProvider
         output.Append($"trailer << /Size {objects.Count + 1} /Root 1 0 R >>\n");
         output.Append($"startxref\n{xrefOffset}\n%%EOF");
         return Encoding.ASCII.GetBytes(output.ToString());
+    }
+
+    private static string SanitizeAscii(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return "";
+        var sb = new StringBuilder(value.Length);
+        foreach (var ch in value)
+        {
+            if (ch >= 32 && ch <= 126) sb.Append(ch);
+            else if (ch == '₹') sb.Append("INR ");
+            else if (ch == '\r' || ch == '\n') sb.Append(' ');
+        }
+        return sb.ToString();
+    }
+
+    private static string EscapePdfString(string input)
+    {
+        return input.Replace("\\", "\\\\").Replace("(", "\\(").Replace(")", "\\)");
     }
 }

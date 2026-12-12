@@ -36,6 +36,9 @@ public class AppDbContext : DbContext
     public DbSet<ConfigItem> ConfigItems => Set<ConfigItem>();
     public DbSet<TripRoutePoint> TripRoutePoints => Set<TripRoutePoint>();
     public DbSet<BookingPayment> BookingPayments => Set<BookingPayment>();
+    public DbSet<PaymentWebhookEvent> PaymentWebhookEvents => Set<PaymentWebhookEvent>();
+    public DbSet<BookingRefund> BookingRefunds => Set<BookingRefund>();
+    public DbSet<NotificationOutbox> NotificationOutbox => Set<NotificationOutbox>();
     public DbSet<UserInvitation> UserInvitations => Set<UserInvitation>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
 
@@ -66,6 +69,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ConfigItem>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<TripRoutePoint>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<BookingPayment>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<BookingRefund>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<NotificationOutbox>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<UserInvitation>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<PasswordResetToken>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
 
@@ -212,6 +217,27 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<BookingPayment>()
             .HasIndex(p => new { p.TenantId, p.ExternalReference });
+
+        modelBuilder.Entity<PaymentWebhookEvent>()
+            .HasIndex(e => new { e.Provider, e.EventId })
+            .IsUnique();
+
+        modelBuilder.Entity<PaymentWebhookEvent>()
+            .HasIndex(e => new { e.Status, e.ReceivedAt });
+
+        modelBuilder.Entity<BookingRefund>()
+            .HasIndex(r => new { r.TenantId, r.IdempotencyKey })
+            .IsUnique();
+
+        modelBuilder.Entity<BookingRefund>()
+            .HasIndex(r => new { r.TenantId, r.ProviderRefundId });
+
+        modelBuilder.Entity<NotificationOutbox>()
+            .HasIndex(n => new { n.TenantId, n.IdempotencyKey })
+            .IsUnique();
+
+        modelBuilder.Entity<NotificationOutbox>()
+            .HasIndex(n => new { n.Status, n.NextAttemptAt });
 
         modelBuilder.Entity<UserInvitation>()
             .HasIndex(i => new { i.TenantId, i.Email });

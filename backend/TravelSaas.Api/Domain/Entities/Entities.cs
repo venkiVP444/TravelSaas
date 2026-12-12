@@ -316,14 +316,79 @@ public class BookingPayment : ITenantScoped
     public string Provider { get; set; } = "None";
     public BookingPaymentStatus Status { get; set; } = BookingPaymentStatus.Pending;
     public decimal Amount { get; set; }
+    public decimal RefundedAmount { get; set; } = 0;
     public string Currency { get; set; } = "INR";
     public string IdempotencyKey { get; set; } = string.Empty;
     public string? ExternalReference { get; set; }
     public string? ProviderTransactionId { get; set; }
+    public string? ProviderRefundId { get; set; }
     public string? FailureReason { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? PaidAt { get; set; }
+    public DateTime? RefundedAt { get; set; }
+}
+
+public class PaymentWebhookEvent
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid? TenantId { get; set; }
+    public string Provider { get; set; } = "Razorpay";
+    public string EventId { get; set; } = string.Empty;
+    public string EventType { get; set; } = string.Empty;
+    public string? ExternalOrderId { get; set; }
+    public string? ExternalPaymentId { get; set; }
+    public string? ExternalRefundId { get; set; }
+    public string Status { get; set; } = "Received"; // Received, Processed, Duplicate, Failed, Ignored
+    public int AttemptCount { get; set; } = 1;
+    public string? ErrorMessage { get; set; }
+    public string PayloadHash { get; set; } = string.Empty;
+    public DateTime ReceivedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? ProcessedAt { get; set; }
+}
+
+public class BookingRefund : ITenantScoped
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public Guid BookingPaymentId { get; set; }
+    public Guid BookingRequestId { get; set; }
+    public Guid TripId { get; set; }
+    public string Provider { get; set; } = "Razorpay";
+    public string? ProviderRefundId { get; set; }
+    public string IdempotencyKey { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public string Currency { get; set; } = "INR";
+    public string RefundType { get; set; } = "Full"; // Full, Partial
+    public string Status { get; set; } = "Pending"; // Pending, Processed, Failed
+    public string? Reason { get; set; }
+    public string? FailureReason { get; set; }
+    public Guid? InitiatedByUserId { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? ProcessedAt { get; set; }
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class NotificationOutbox : ITenantScoped
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public string Channel { get; set; } = "Email"; // Email, SMS
+    public string NotificationType { get; set; } = "BookingConfirmation";
+    public string Recipient { get; set; } = string.Empty;
+    public string RecipientMasked { get; set; } = string.Empty;
+    public string Subject { get; set; } = string.Empty;
+    public string Body { get; set; } = string.Empty;
+    public string IdempotencyKey { get; set; } = string.Empty;
+    public string Status { get; set; } = "Pending"; // Pending, Sent, Failed, Skipped
+    public int AttemptCount { get; set; } = 0;
+    public int MaxAttempts { get; set; } = 3;
+    public string? ProviderName { get; set; }
+    public string? LastError { get; set; }
+    public DateTime NextAttemptAt { get; set; } = DateTime.UtcNow;
+    public DateTime? SentAt { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
 
 public class BookingRequestPassenger : ITenantScoped

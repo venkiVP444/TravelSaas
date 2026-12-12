@@ -75,6 +75,8 @@ public enum BookingPaymentStatus
     PaymentCancelled,
     Confirmed,
     RefundPending,
+    PartiallyRefunded,
+    RefundFailed,
     Refunded,
     PaymentCapturedSeatUnavailable,
     PaymentCapturedTripClosed

@@ -47,8 +47,26 @@ builder.Services.AddScoped<IFileStorageService, LocalFileStorageService>();
 builder.Services.AddScoped<ITenantService, TenantService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IAuditLogService, AuditLogService>();
-builder.Services.AddScoped<IEmailNotificationProvider, SmtpEmailNotificationProvider>();
-builder.Services.AddScoped<ISmsNotificationProvider, TwilioSmsNotificationProvider>();
+var emailProviderMode = (builder.Configuration["Notifications:EmailProvider"] ?? "SMTP").Trim();
+if (emailProviderMode.Equals("LocalTest", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddSingleton<IEmailNotificationProvider, LocalTestEmailNotificationProvider>();
+}
+else
+{
+    builder.Services.AddScoped<IEmailNotificationProvider, SmtpEmailNotificationProvider>();
+}
+var smsProviderMode = (builder.Configuration["Notifications:SmsProvider"] ?? "Twilio").Trim();
+if (smsProviderMode.Equals("LocalTest", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddSingleton<ISmsNotificationProvider, LocalTestSmsNotificationProvider>();
+}
+else
+{
+    builder.Services.AddScoped<ISmsNotificationProvider, TwilioSmsNotificationProvider>();
+}
+builder.Services.AddScoped<INotificationDispatcher, NotificationDispatcher>();
+builder.Services.AddSingleton<ISignedDocumentUrlService, SignedDocumentUrlService>();
 builder.Services.AddSingleton<IReceiptPdfProvider, SimpleReceiptPdfProvider>();
 
 // 4. Database Configuration: PostgreSQL (Production / Dev default) with SQLite fallback
