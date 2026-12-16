@@ -1789,6 +1789,9 @@ export class PublicTripComponent implements OnInit, OnDestroy {
       finalize(() => this.submittingBooking.set(false))
     ).subscribe({
       next: (booking: any) => {
+        const prefillName = customerName;
+        const prefillEmail = this.bookingEmail.trim();
+        const prefillPhone = phoneCheck.e164;
         this.showBookingModal.set(false);
         this.unlockBodyScroll();
         this.api.initiatePublicPayment(this.slug, {
@@ -1797,10 +1800,14 @@ export class PublicTripComponent implements OnInit, OnDestroy {
         }).subscribe({
           next: (payment) => {
             if (payment.status === 'PaymentInitiated' && payment.externalReference) {
-              this.bookingSuccessMessage.set(
-                `Booking created. Payment is pending. Complete checkout before the seats are confirmed. Payment reference: ${payment.externalReference}.`
-              );
-              this.toast.success('Payment checkout initiated.');
+              if (payment.keyId) {
+                this.openRazorpayCheckout(payment, prefillName, prefillEmail, prefillPhone);
+              } else {
+                this.bookingSuccessMessage.set(
+                  `Booking created. Payment is pending. Complete checkout before the seats are confirmed. Payment reference: ${payment.externalReference}.`
+                );
+                this.toast.success('Payment checkout initiated.');
+              }
             } else {
               this.bookingSuccessMessage.set(
                 payment.message ||
@@ -1832,6 +1839,84 @@ export class PublicTripComponent implements OnInit, OnDestroy {
         );
       }
     });
+  }
+
+  private loadRazorpayScript(): Promise<boolean> {
+    if ((window as any).Razorpay) {
+      return Promise.resolve(true);
+    }
+    return new Promise((resolve) => {
+      const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+      if (existing) {
+        existing.addEventListener('load', () => resolve(true));
+        existing.addEventListener('error', () => resolve(false));
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.async = true;
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+  }
+
+  private async openRazorpayCheckout(payment: any, customerName: string, customerEmail: string, customerPhone: string) {
+    const loaded = await this.loadRazorpayScript();
+    if (!loaded || !(window as any).Razorpay) {
+      this.bookingSuccessMessage.set(
+        `Booking created, but Razorpay Checkout could not load. Payment reference: ${payment.externalReference}.`
+      );
+      this.toast.error('Unable to load Razorpay Checkout.');
+      return;
+    }
+
+    const rzp = new (window as any).Razorpay({
+      key: payment.keyId,
+      amount: Math.round((payment.amount || 0) * 100),
+      currency: payment.currency || 'INR',
+      name: 'V4Journey',
+      description: this.trip()?.name || 'Trip Booking',
+      order_id: payment.externalReference,
+      prefill: {
+        name: customerName,
+        email: customerEmail || undefined,
+        contact: customerPhone || undefined
+      },
+      handler: (response: any) => {
+        this.api.verifyPublicPayment(this.slug, {
+          bookingId: payment.bookingId,
+          razorpayOrderId: response.razorpay_order_id,
+          razorpayPaymentId: response.razorpay_payment_id,
+          razorpaySignature: response.razorpay_signature
+        }).subscribe({
+          next: () => {
+            this.bookingSuccessMessage.set(
+              `Booking confirmed! Payment verified (${response.razorpay_payment_id}).`
+            );
+            this.toast.success('Payment verified and booking confirmed!');
+            this.api.getPublicTrip(this.slug).subscribe({
+              next: (updated) => this.trip.set(updated)
+            });
+          },
+          error: (verifyErr) => {
+            this.bookingSuccessMessage.set(
+              verifyErr?.error?.message ||
+              `Payment captured (${response.razorpay_payment_id}), pending confirmation.`
+            );
+            this.toast.error('Payment verification failed.');
+          }
+        });
+      },
+      modal: {
+        ondismiss: () => {
+          this.bookingSuccessMessage.set(
+            `Booking created. Payment is pending. Complete checkout before the seats are confirmed. Payment reference: ${payment.externalReference}.`
+          );
+        }
+      }
+    });
+    rzp.open();
   }
 }
 

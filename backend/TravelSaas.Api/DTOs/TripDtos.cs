@@ -342,7 +342,8 @@ public record InitiatePublicPaymentResponse(
     string? ExternalReference,
     decimal Amount,
     string Currency,
-    string? Message
+    string? Message,
+    string? KeyId = null
 );
 
 public record AssignResourceSlotRequest(

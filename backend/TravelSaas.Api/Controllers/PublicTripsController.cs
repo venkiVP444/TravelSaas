@@ -527,7 +527,8 @@ public class PublicTripsController : ControllerBase
             externalReference,
             booking.TotalAmount,
             "INR",
-            null));
+            null,
+            keyId));
     }
 
     [HttpPost("{slug}/payment/verify")]

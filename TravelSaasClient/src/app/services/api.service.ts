@@ -252,6 +252,16 @@ export class ApiService {
       .pipe(catchError(this.handleError));
   }
 
+  verifyPublicPayment(slug: string, payload: {
+    bookingId: string;
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature: string;
+  }): Observable<any> {
+    return this.http.post(`${this.baseUrl}/public/trips/${slug}/payment/verify`, payload)
+      .pipe(catchError(this.handleError));
+  }
+
   getPlacesStatus(): Observable<{ configured: boolean; provider: string; message: string }> {
     return this.http.get<{ configured: boolean; provider: string; message: string }>(`${this.baseUrl}/public/places/status`)
       .pipe(catchError(this.handleError));
