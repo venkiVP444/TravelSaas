@@ -244,7 +244,7 @@ if (Directory.Exists(wwwroot))
 app.MapControllers();
 
 // 12. Health Checks Endpoints (Zero Sensitive Leakage)
-app.MapGet("/health", () => Results.Ok(new
+app.MapMethods("/health", new[] { "GET", "HEAD" }, () => Results.Ok(new
 {
     status = "Healthy",
     product = "TravelSaas / V4Journey",
@@ -254,7 +254,7 @@ app.MapGet("/health", () => Results.Ok(new
     timestamp = DateTime.UtcNow
 })).AllowAnonymous();
 
-app.MapGet("/health/ready", async (AppDbContext db, IConfiguration cfg) =>
+app.MapMethods("/health/ready", new[] { "GET", "HEAD" }, async (AppDbContext db, IConfiguration cfg) =>
 {
     var canConnect = await db.Database.CanConnectAsync();
     var storageMode = (cfg["Storage:Provider"] ?? "Local").Trim();
