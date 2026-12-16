@@ -2093,7 +2093,19 @@ export class CreateTripComponent implements OnInit {
           const endMid = new Date(endParsed.date.year, endParsed.date.month - 1, endParsed.date.day).getTime();
           const diffDays = Math.max(1, Math.round((endMid - startMid) / (1000 * 60 * 60 * 24)) + 1);
           this.duration = `${diffDays}D ${Math.max(0, diffDays - 1)}N`;
-          if (this.itineraryDays.length > diffDays) {
+          if (this.itineraryDays.length < diffDays && diffDays <= 60) {
+            const added = [...this.itineraryDays];
+            for (let d = added.length + 1; d <= diffDays; d++) {
+              const shifted = new Date(start.getFullYear(), start.getMonth(), start.getDate() + (d - 1));
+              added.push({
+                dayNumber: d,
+                title: '',
+                dayDate: shifted.toISOString(),
+                items: []
+              });
+            }
+            this.itineraryDays = added;
+          } else if (this.itineraryDays.length > diffDays) {
             this.itineraryDays = this.itineraryDays.slice(0, diffDays);
             this.toast.info(`Itinerary adjusted to ${diffDays} day(s) to match trip duration.`);
           }
