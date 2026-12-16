@@ -94,7 +94,7 @@ import {
             [class.active]="activeTab === 'travellers'"
             (click)="activeTab = 'travellers'"
           >
-            Booked Travellers ({{ (trip()?.travellers?.length || 0) + (trip()?.bookingRequests?.length || 0) }})
+            Booked Travellers ({{ trip()?.travellers?.length || 0 }})
           </button>
           <button
             type="button"
@@ -370,6 +370,9 @@ import {
                   <th style="width: 34px;"></th>
                   <th>Main Traveller</th>
                   <th>Members</th>
+                  <th>Food Info</th>
+                  <th>Booked By</th>
+                  <th>Booked On</th>
                   <th>Contact</th>
                   <th>Pickup Location</th>
                   <th>Drop Location</th>
@@ -417,6 +420,18 @@ import {
                         <span class="sub-text">({{ grp.adultCount }}A / {{ grp.childCount }}C)</span>
                       </div>
                     </td>
+                    <td>
+                      <div class="members-pill">
+                        <strong>{{ grp.vegCount }}V</strong>
+                        <span class="sub-text">{{ grp.nonVegCount }}NV</span>
+                      </div>
+                    </td>
+                    <td>
+                      <span class="badge" [ngClass]="grp.bookedBy === 'Online' ? 'badge-online' : 'badge-you'">
+                        {{ grp.bookedBy }}
+                      </span>
+                    </td>
+                    <td style="white-space: nowrap;">{{ grp.bookedOn ? (grp.bookedOn | date:'dd MMM yyyy') : '-' }}</td>
                     <td style="white-space: nowrap;">{{ grp.main.contact }}</td>
                     <td><span class="loc-truncate" [title]="grp.main.pickupLocation || ''">{{ grp.main.pickupLocation || '-' }}</span></td>
                     <td><span class="loc-truncate" [title]="grp.main.dropLocation || ''">{{ grp.main.dropLocation || '-' }}</span></td>
@@ -477,6 +492,9 @@ import {
                         </div>
                       </td>
                       <td><span class="sub-muted-dash">—</span></td>
+                      <td><span class="sub-muted-dash">{{ m.foodInfo || '—' }}</span></td>
+                      <td><span class="sub-muted-dash">—</span></td>
+                      <td><span class="sub-muted-dash">—</span></td>
                       <td style="white-space: nowrap;"><span class="sub-muted-dash">{{ m.contact || '—' }}</span></td>
                       <td><span class="loc-truncate sub-muted-dash" [title]="m.pickupLocation || ''">{{ m.pickupLocation || '-' }}</span></td>
                       <td><span class="loc-truncate sub-muted-dash" [title]="m.dropLocation || ''">{{ m.dropLocation || '-' }}</span></td>
@@ -493,46 +511,7 @@ import {
                   </ng-container>
                 </ng-container>
                 <tr *ngIf="!trip()?.travellers?.length">
-                  <td colspan="11" class="empty-cell">No travellers registered yet.</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div class="table-section" style="margin-top: 20px;">
-            <div class="table-header-flex">
-              <h3 class="table-heading">Public Booking &amp; Inquiry Requests ({{ trip()?.bookingRequests?.length || 0 }})</h3>
-              <span class="capacity-pill">
-                {{ trip()?.availableSeats }} of {{ trip()?.totalSeats }} seats available
-              </span>
-            </div>
-
-            <table class="figma-table">
-              <thead>
-                <tr>
-                  <th>Customer</th>
-                  <th>Phone / Email</th>
-                  <th>Seats (A / C)</th>
-                  <th>Pickup</th>
-                  <th>Food</th>
-                  <th>Status</th>
-                  <th>Booked On</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr *ngFor="let b of trip()?.bookingRequests">
-                  <td class="td-name">{{ b.customerName }}</td>
-                  <td>{{ b.phone }} <span *ngIf="b.email" class="sub-text">{{ b.email }}</span></td>
-                  <td>{{ b.totalRequestedSeats }} ({{ b.adultCount }}A / {{ b.childCount }}C)</td>
-                  <td><span class="loc-truncate" [title]="b.pickupLocation || ''">{{ b.pickupLocation || '-' }}</span></td>
-                  <td>{{ b.foodPreference }}</td>
-                  <td>
-                    <span class="badge" [ngClass]="'badge-' + b.status.toLowerCase()">{{ b.status }}</span>
-                  </td>
-                  <td>{{ b.createdAt | date:'dd MMM, HH:mm' }}</td>
-                </tr>
-                <tr *ngIf="!trip()?.bookingRequests?.length">
-                  <td colspan="7" class="empty-cell">No public bookings received yet.</td>
+                  <td colspan="14" class="empty-cell">No travellers registered yet.</td>
                 </tr>
               </tbody>
             </table>
@@ -696,11 +675,11 @@ import {
                 <span class="field-error-text" *ngIf="travellerPhoneError">{{ travellerPhoneError }}</span>
               </div>
               <div class="form-field">
-                <label>Number of Passengers (Avail: {{ trip()?.availableSeats || 0 }})</label>
+                <label>Number of Passengers (Avail: {{ trip()?.isUnlimitedSeats ? 'Unlimited' : (trip()?.availableSeats || 0) }})</label>
                 <div class="pax-stepper">
                   <button type="button" class="btn btn-secondary btn-sm" [disabled]="travellerForms.length <= 1" (click)="setTravellerFormCount(travellerForms.length - 1)">−</button>
                   <strong style="min-width: 24px; text-align: center;">{{ travellerForms.length }}</strong>
-                  <button type="button" class="btn btn-secondary btn-sm" [disabled]="travellerForms.length >= (trip()?.availableSeats || 1)" (click)="setTravellerFormCount(travellerForms.length + 1)">+</button>
+                  <button type="button" class="btn btn-secondary btn-sm" [disabled]="!trip()?.isUnlimitedSeats && travellerForms.length >= (trip()?.availableSeats || 1)" (click)="setTravellerFormCount(travellerForms.length + 1)">+</button>
                 </div>
               </div>
             </div>
@@ -1744,6 +1723,8 @@ import {
     .badge-pending { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
     .badge-confirmed { background: rgba(16, 185, 129, 0.16); color: #34d399; }
     .badge-rejected { background: rgba(239, 68, 68, 0.16); color: #f87171; }
+    .badge-online { background: rgba(59, 130, 246, 0.16); color: #60a5fa; }
+    .badge-you { background: rgba(168, 85, 247, 0.16); color: #c084fc; }
   `]
 })
 export class TripDetailsComponent implements OnInit {
@@ -2061,6 +2042,7 @@ export class TripDetailsComponent implements OnInit {
 
   openAddTravellerModal() {
     this.travellerForms = [{ fullName: '', dobText: '', foodPreference: 'Non-Veg' }];
+    this.travellerDobErrors = [];
     this.newTravellerCountry = 'IN';
     this.newTravellerContact = '';
     this.travellerPhoneError = '';
@@ -2111,10 +2093,17 @@ export class TripDetailsComponent implements OnInit {
     }
 
     let remainingPaid = Math.max(0, Number(this.newTravellerPaid) || 0);
-    let completed = 0;
     const totalToCreate = prepared.length;
 
-    prepared.forEach((item, idx) => {
+    const saveNext = (idx: number) => {
+      if (idx >= totalToCreate) {
+        this.toast.success(`${totalToCreate} traveller(s) added successfully.`);
+        this.showTravellerModal = false;
+        this.cdr.markForCheck();
+        this.loadTrip(t.id);
+        return;
+      }
+      const item = prepared[idx];
       const allocPaid = Math.min(item.unitPrice, remainingPaid);
       remainingPaid = Math.max(0, remainingPaid - allocPaid);
 
@@ -2132,20 +2121,14 @@ export class TripDetailsComponent implements OnInit {
         paymentMode: this.newTravellerPayMode,
         foodInfo: item.food
       }).subscribe({
-        next: () => {
-          completed++;
-          if (completed === totalToCreate) {
-            this.toast.success(`${totalToCreate} traveller(s) added successfully.`);
-            this.showTravellerModal = false;
-            this.cdr.markForCheck();
-            this.loadTrip(t.id);
-          }
-        },
+        next: () => saveNext(idx + 1),
         error: (err) => {
           this.toast.error(err.error?.message || 'Failed to add traveller.');
         }
       });
-    });
+    };
+
+    saveNext(0);
   }
 
   requestDeleteTraveller(travellerId: string) {
@@ -2233,6 +2216,10 @@ export class TripDetailsComponent implements OnInit {
       totalMembers: number;
       adultCount: number;
       childCount: number;
+      vegCount: number;
+      nonVegCount: number;
+      bookedBy: string;
+      bookedOn?: string;
       adultTotal: number;
       childTotal: number;
       groupTotalAmount: number;
@@ -2260,6 +2247,10 @@ export class TripDetailsComponent implements OnInit {
       const subTravellers = members.filter(m => m !== main);
       const adults = members.filter(m => m.pricingTier !== 'Child');
       const children = members.filter(m => m.pricingTier === 'Child');
+      const vegCount = members.filter(m => (m.foodInfo || '').toLowerCase().trim() === 'veg').length;
+      const nonVegCount = members.filter(m => (m.foodInfo || '').toLowerCase().trim() !== 'veg').length;
+      const bookedBy = main.bookedBy || (main.bookingRequestId ? 'Online' : 'You');
+      const bookedOn = main.createdAt || this.trip()?.createdAt;
       const adultTotal = adults.reduce((s, m) => s + (m.totalAmount || 0), 0);
       const childTotal = children.reduce((s, m) => s + (m.totalAmount || 0), 0);
       const groupTotalAmount = members.reduce((s, m) => s + (m.totalAmount || 0), 0);
@@ -2276,6 +2267,10 @@ export class TripDetailsComponent implements OnInit {
         totalMembers: members.length,
         adultCount: adults.length,
         childCount: children.length,
+        vegCount,
+        nonVegCount,
+        bookedBy,
+        bookedOn,
         adultTotal,
         childTotal,
         groupTotalAmount,

@@ -1309,6 +1309,10 @@ namespace TravelSaas.Api.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<string>("BookedBy")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<Guid?>("BookingRequestId")
                         .HasColumnType("uuid");
 
@@ -1319,6 +1323,9 @@ namespace TravelSaas.Api.Migrations
                     b.Property<string>("Contact")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("CustomFieldsJson")
                         .IsRequired()

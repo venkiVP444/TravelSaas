@@ -128,7 +128,9 @@ public record TripTravellerDto(
     string BookingStatus = "Confirmed",
     decimal TotalAmount = 0,
     string? Notes = null,
-    Guid? BookingRequestId = null
+    Guid? BookingRequestId = null,
+    string BookedBy = "You",
+    DateTime? CreatedAt = null
 );
 
 public record TripTeamMemberDto(

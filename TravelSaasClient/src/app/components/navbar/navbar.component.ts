@@ -2,31 +2,41 @@ import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
+import { ApiService } from '../../services/api.service';
 
 @Component({
   selector: 'app-navbar',
   standalone: true,
   imports: [CommonModule, RouterModule],
   template: `
-    <header class="navbar" *ngIf="auth.currentUser()">
+    <header class="navbar">
       <div class="nav-left">
-        <!-- V4Journey Logo matching Figma -->
-        <a routerLink="/dashboard" class="brand-logo">
+        <!-- Brand Logo (uploaded org logo if set, else V4Journey mark) -->
+        <a [routerLink]="auth.currentUser() ? '/dashboard' : '/login'" class="brand-logo">
           <div class="logo-mark">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
-              <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="#FF4500" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M2 17L12 22L22 17" stroke="#FF4500" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M2 12L12 17L22 12" stroke="#FF4500" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
+            <img
+              *ngIf="effectiveLogoUrl; else defaultLogoSvg"
+              [src]="effectiveLogoUrl"
+              (error)="failedLogoUrl.set(auth.currentTenant()?.logoUrl || null)"
+              alt="Organization Logo"
+              class="org-nav-logo"
+            />
+            <ng-template #defaultLogoSvg>
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+                <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="#FF4500" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M2 17L12 22L22 17" stroke="#FF4500" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M2 12L12 17L22 12" stroke="#FF4500" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </ng-template>
           </div>
           <div class="brand-text">
-            <span class="brand-title">V4Journey</span>
+            <span class="brand-title">{{ auth.currentUser() ? (auth.currentTenant()?.name || 'V4Journey') : 'V4Journey' }}</span>
             <span class="brand-subtitle">Every mile brings a smile!</span>
           </div>
         </a>
 
-        <!-- Main Navigation Items -->
-        <nav class="nav-links">
+        <!-- Main Navigation Items (Hidden on Sign In / Sign Up) -->
+        <nav class="nav-links" *ngIf="auth.currentUser()">
           <a routerLink="/dashboard" routerLinkActive="active" class="nav-link">Dashboard</a>
           <a routerLink="/trips" routerLinkActive="active" class="nav-link">Trip Management</a>
           <a routerLink="/resources" routerLinkActive="active" class="nav-link">Own & Partners</a>
@@ -36,8 +46,8 @@ import { AuthService } from '../../services/auth.service';
         </nav>
       </div>
 
-      <!-- Action items on the right -->
-      <div class="nav-right">
+      <!-- Action items on the right (Logged In) -->
+      <div class="nav-right" *ngIf="auth.currentUser(); else guestAuthActions">
         <!-- Quick Create Dropdown Menu -->
         <div class="create-dropdown-wrapper">
           <button class="btn-create" (click)="toggleCreateMenu()">
@@ -84,6 +94,14 @@ import { AuthService } from '../../services/auth.service';
           </div>
         </div>
       </div>
+
+      <!-- Signed-out Right Actions: Sign In / Sign Up -->
+      <ng-template #guestAuthActions>
+        <div class="nav-right">
+          <a routerLink="/login" [queryParams]="{ mode: 'login' }" class="btn btn-secondary btn-sm">Sign In</a>
+          <a routerLink="/login" [queryParams]="{ mode: 'register' }" class="btn btn-primary btn-sm">Sign Up</a>
+        </div>
+      </ng-template>
     </header>
   `,
   styles: [`
@@ -116,6 +134,14 @@ import { AuthService } from '../../services/auth.service';
       display: flex;
       align-items: center;
       justify-content: center;
+    }
+
+    .org-nav-logo {
+      width: 30px;
+      height: 30px;
+      border-radius: 6px;
+      object-fit: cover;
+      border: 1px solid var(--border-color, #2a2a3a);
     }
 
     .brand-text {
@@ -409,8 +435,19 @@ import { AuthService } from '../../services/auth.service';
 })
 export class NavbarComponent {
   auth = inject(AuthService);
+  api = inject(ApiService);
   showCreateMenu = signal(false);
   showUserMenu = signal(false);
+  failedLogoUrl = signal<string | null>(null);
+
+  get effectiveLogoUrl(): string {
+    if (!this.auth.currentUser()) return '';
+    const raw = (this.auth.currentTenant()?.logoUrl || '').trim();
+    if (!raw || raw === '/assets/v4journey-logo.png' || raw === this.failedLogoUrl()) {
+      return '';
+    }
+    return this.api.resolveAssetUrl(raw);
+  }
 
   toggleCreateMenu() {
     this.showCreateMenu.update(v => !v);

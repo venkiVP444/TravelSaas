@@ -48,18 +48,16 @@ import { extractOriginCity, isPlaceInsideOrigin } from '../../utils/location.uti
           <div class="loc-ac-state" *ngIf="loading">Searching live locations...</div>
           <div class="loc-ac-state error" *ngIf="!loading && searchError">{{ searchError }}</div>
           <div class="loc-ac-state" *ngIf="!loading && !searchError && suggestions.length === 0 && searched">
-            {{ restrictToOrigin ? ('No locations found inside ' + originCityLabel() + '.') : 'No matching places found.' }}
+            No matching places found.
           </div>
           <button
             type="button"
             class="loc-ac-item"
-            [class.outside-origin]="restrictToOrigin && !isInside(s)"
             *ngFor="let s of suggestions"
             (mousedown)="$event.preventDefault(); selectSuggestion(s)"
           >
             <div class="loc-item-head">
               <strong>{{ s.placeName }}</strong>
-              <span class="outside-tag" *ngIf="restrictToOrigin && !isInside(s)">Outside {{ originCityLabel() }}</span>
             </div>
             <small>{{ s.formattedAddress }}</small>
           </button>
@@ -220,8 +218,8 @@ export class LocationAutocompleteComponent implements OnDestroy {
     return extractOriginCity(this.restrictToOrigin) || 'origin';
   }
 
-  isInside(s: PlaceSuggestion): boolean {
-    return isPlaceInsideOrigin(s, this.restrictToOrigin);
+  isInside(_s: PlaceSuggestion): boolean {
+    return true;
   }
 
   @HostListener('document:click', ['$event'])

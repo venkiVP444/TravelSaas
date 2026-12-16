@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { finalize } from 'rxjs';
 import { ApiService } from '../../services/api.service';
+import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
 import { PlaceSuggestion, PublicRoutePoint, PublicTrip } from '../../models/models';
 import { CountryCode } from 'libphonenumber-js';
@@ -45,19 +46,42 @@ export interface BookingPassengerForm {
               </div>
             </div>
 
-            <button
-              class="btn btn-primary"
-              [disabled]="trip()?.isBookingOpen === false"
-              (click)="openBookingInquiry()"
-            >
-              {{ trip()?.isBookingOpen === false ? 'Bookings Closed' : 'Book / Inquire Now' }}
-            </button>
+            <div class="nav-cta-wrap">
+              <span class="nav-cutoff-pill" *ngIf="trip()?.lastBookingDate">
+                {{ trip()?.isBookingOpen === false ? 'Booking Closed' : 'Closes' }}: {{ trip()?.lastBookingDate | date:'dd MMM yyyy' }}
+              </span>
+              <a *ngIf="auth.isAuthenticated()" routerLink="/trips" class="btn btn-secondary btn-sm">
+                View Details
+              </a>
+              <button
+                *ngIf="trip()?.isBookingOpen !== false"
+                class="btn btn-primary"
+                (click)="openBookingInquiry()"
+              >
+                Book / Inquire Now
+              </button>
+            </div>
           </div>
         </div>
       </header>
 
       <!-- Main Showcase Layout -->
       <main class="showcase-content">
+        <!-- Booking Closed Banner ABOVE Hero Banner (Bugs 39 & 41) -->
+        <div class="booking-closed-top-banner" *ngIf="trip()?.isBookingOpen === false">
+          <div class="bc-left">
+            <span class="bc-badge">Booking Closed</span>
+            <div>
+              <strong>{{ trip()?.bookingCutoffReason || 'Bookings are closed for this trip.' }}</strong>
+              <span class="bc-date" *ngIf="trip()?.lastBookingDate">
+                Last booking date: {{ trip()?.lastBookingDate | date:'dd MMM yyyy' }}
+              </span>
+            </div>
+          </div>
+          <a *ngIf="auth.isAuthenticated()" routerLink="/trips" class="btn btn-secondary btn-sm">
+            View Details →
+          </a>
+        </div>
         <!-- Hero Section -->
         <div class="hero-card">
           <div class="hero-image-box">
@@ -193,7 +217,7 @@ export interface BookingPassengerForm {
           <div>
             <h2>Ready to book your next adventure?</h2>
             <p>
-              {{ trip()?.availableSeats }} seat(s) remaining
+              {{ trip()?.isUnlimitedSeats ? 'Unlimited seats remaining' : ((trip()?.availableSeats ?? 0) + ' seat(s) remaining') }}
               <span *ngIf="trip()?.lastBookingDate"> • Booking closes {{ trip()?.lastBookingDate | date:'dd MMM yyyy' }}</span>
             </p>
           </div>
@@ -218,7 +242,7 @@ export interface BookingPassengerForm {
           <div class="bm-header">
             <div>
               <h3>Book / Enquire — {{ trip()?.name }}</h3>
-              <span class="bm-sub">{{ trip()?.availableSeats }} seat(s) available</span>
+              <span class="bm-sub">{{ trip()?.isUnlimitedSeats ? 'Unlimited seats available' : ((trip()?.availableSeats ?? 0) + ' seat(s) available') }}</span>
             </div>
             <button type="button" class="bm-close" [disabled]="submittingBooking()" (click)="closeBookingModal()">✕</button>
           </div>
@@ -600,6 +624,69 @@ export interface BookingPassengerForm {
     .brand-tagline {
       font-size: 0.72rem;
       color: #38bdf8;
+    }
+
+    .public-nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+
+    .nav-cta-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .nav-cutoff-pill {
+      font-size: 0.78rem;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fbbf24;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .booking-closed-top-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      padding: 14px 18px;
+      margin-bottom: 18px;
+      border-radius: var(--radius-md);
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fecaca;
+    }
+
+    .bc-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .bc-badge {
+      background: #ef4444;
+      color: #fff;
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .bc-date {
+      display: block;
+      font-size: 0.8rem;
+      color: #fca5a5;
+      margin-top: 2px;
     }
 
     .showcase-content {
@@ -1199,6 +1286,7 @@ export interface BookingPassengerForm {
 })
 export class PublicTripComponent implements OnInit, OnDestroy {
   private api = inject(ApiService);
+  auth = inject(AuthService);
   private route = inject(ActivatedRoute);
   private toast = inject(ToastService);
 

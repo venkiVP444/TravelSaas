@@ -257,8 +257,8 @@ interface OrgProfileForm {
 
               <div class="branding-row">
                 <div class="logo-preview-box">
-                  <img *ngIf="orgForm.logoUrl" [src]="resolveAssetUrl(orgForm.logoUrl)" alt="Organization logo" />
-                  <span *ngIf="!orgForm.logoUrl" class="logo-fallback">{{ getOrgInitial() }}</span>
+                  <img *ngIf="effectiveLogoPreviewUrl" [src]="effectiveLogoPreviewUrl" (error)="logoLoadFailed = true" alt="Organization logo" />
+                  <span *ngIf="!effectiveLogoPreviewUrl" class="logo-fallback">{{ getOrgInitial() }}</span>
                 </div>
                 <div class="logo-actions">
                   <label class="btn btn-secondary upload-label">
@@ -266,7 +266,7 @@ interface OrgProfileForm {
                     {{ uploadingLogo() ? 'Uploading...' : 'Upload Logo' }}
                   </label>
                   <button
-                    *ngIf="orgForm.logoUrl"
+                    *ngIf="effectiveLogoPreviewUrl"
                     type="button"
                     class="btn btn-ghost-danger"
                     (click)="removeLogo()"
@@ -631,35 +631,53 @@ interface OrgProfileForm {
               <div class="form-grid-2">
                 <div class="form-field full-span">
                   <label for="curPwd">Current Password <span class="req">*</span></label>
-                  <input
-                    id="curPwd"
-                    type="password"
-                    [(ngModel)]="currentPassword"
-                    placeholder="Enter current password"
-                    autocomplete="current-password"
-                  />
+                  <div class="pwd-wrap">
+                    <input
+                      id="curPwd"
+                      [type]="showCurPwd ? 'text' : 'password'"
+                      [(ngModel)]="currentPassword"
+                      placeholder="Enter current password"
+                      autocomplete="current-password"
+                    />
+                    <button type="button" class="pwd-eye-btn" (click)="showCurPwd = !showCurPwd" [attr.aria-label]="showCurPwd ? 'Hide password' : 'Show password'">
+                      <svg *ngIf="!showCurPwd" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                      <svg *ngIf="showCurPwd" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                    </button>
+                  </div>
                 </div>
 
                 <div class="form-field">
                   <label for="newPwd">New Password <span class="req">*</span></label>
-                  <input
-                    id="newPwd"
-                    type="password"
-                    [(ngModel)]="newPassword"
-                    placeholder="At least 6 characters"
-                    autocomplete="new-password"
-                  />
+                  <div class="pwd-wrap">
+                    <input
+                      id="newPwd"
+                      [type]="showNewPwd ? 'text' : 'password'"
+                      [(ngModel)]="newPassword"
+                      placeholder="At least 6 characters"
+                      autocomplete="new-password"
+                    />
+                    <button type="button" class="pwd-eye-btn" (click)="showNewPwd = !showNewPwd" [attr.aria-label]="showNewPwd ? 'Hide password' : 'Show password'">
+                      <svg *ngIf="!showNewPwd" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                      <svg *ngIf="showNewPwd" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                    </button>
+                  </div>
                 </div>
 
                 <div class="form-field">
                   <label for="confirmPwd">Confirm New Password <span class="req">*</span></label>
-                  <input
-                    id="confirmPwd"
-                    type="password"
-                    [(ngModel)]="confirmPassword"
-                    placeholder="Re-enter new password"
-                    autocomplete="new-password"
-                  />
+                  <div class="pwd-wrap">
+                    <input
+                      id="confirmPwd"
+                      [type]="showConfirmPwd ? 'text' : 'password'"
+                      [(ngModel)]="confirmPassword"
+                      placeholder="Re-enter new password"
+                      autocomplete="new-password"
+                    />
+                    <button type="button" class="pwd-eye-btn" (click)="showConfirmPwd = !showConfirmPwd" [attr.aria-label]="showConfirmPwd ? 'Hide password' : 'Show password'">
+                      <svg *ngIf="!showConfirmPwd" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                      <svg *ngIf="showConfirmPwd" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -715,8 +733,8 @@ interface OrgProfileForm {
         message="Are you sure you want to sign out of your V4Journey session?"
         confirmLabel="Sign Out"
         variant="danger"
-        (confirmed)="confirmSignOut()"
-        (cancelled)="showSignOutConfirm = false"
+        (confirm)="confirmSignOut()"
+        (cancel)="showSignOutConfirm = false"
       />
     </div>
   `,
@@ -725,6 +743,33 @@ interface OrgProfileForm {
       padding: 28px 32px;
       max-width: 1280px;
       margin: 0 auto;
+    }
+
+    .pwd-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .pwd-wrap input {
+      padding-right: 40px;
+    }
+
+    .pwd-eye-btn {
+      position: absolute;
+      right: 10px;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px;
+      cursor: pointer;
+    }
+
+    .pwd-eye-btn:hover {
+      color: var(--primary);
     }
 
     .page-header {
@@ -1286,6 +1331,9 @@ export class SettingsComponent implements OnInit {
   orgDirty = false;
   prefsDirty = false;
   showSignOutConfirm = false;
+  showCurPwd = false;
+  showNewPwd = false;
+  showConfirmPwd = false;
 
   orgForm: OrgProfileForm = {
     name: '',
@@ -1446,6 +1494,7 @@ export class SettingsComponent implements OnInit {
     this.api.uploadFile(file, 'logos').subscribe({
       next: res => {
         this.orgForm.logoUrl = res.fileUrl;
+        this.logoLoadFailed = false;
         this.orgDirty = true;
         this.uploadingLogo.set(false);
         this.toast.success('Organization logo uploaded.');
@@ -1459,8 +1508,19 @@ export class SettingsComponent implements OnInit {
     });
   }
 
+  logoLoadFailed = false;
+
+  get effectiveLogoPreviewUrl(): string {
+    const raw = (this.orgForm.logoUrl || '').trim();
+    if (!raw || raw === '/assets/v4journey-logo.png' || this.logoLoadFailed) {
+      return '';
+    }
+    return this.resolveAssetUrl(raw);
+  }
+
   removeLogo() {
     this.orgForm.logoUrl = '';
+    this.logoLoadFailed = false;
     this.orgDirty = true;
   }
 

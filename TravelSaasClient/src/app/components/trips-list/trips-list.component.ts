@@ -23,6 +23,11 @@ import { ValidDateDirective } from '../../directives/valid-date.directive';
             <p class="subtitle">{{ totalCount() }} trips are created by this year</p>
           </div>
           <div class="header-actions">
+            <ng-container *ngIf="selectedTripIds.size > 0">
+              <span class="selected-count-pill">{{ selectedTripIds.size }} selected</span>
+              <button class="btn btn-secondary btn-sm" (click)="bulkUpdateStatus('Active')">Mark Active</button>
+              <button class="btn btn-secondary btn-sm" (click)="bulkUpdateStatus('Completed')">Mark Completed</button>
+            </ng-container>
             <button class="btn btn-export" (click)="exportTrips()">
               <span class="v-icon">V</span> Export
             </button>
@@ -43,15 +48,6 @@ import { ValidDateDirective } from '../../directives/valid-date.directive';
               <div class="sort-indicator" *ngIf="sortBy !== 'relevance'">
                 <span>Sorted by: <strong>{{ sortLabel() }}</strong></span>
                 <button class="btn-clear-all-chips" (click)="resetSort()">Reset sort</button>
-              </div>
-            </div>
-
-            <!-- Bulk Action Bar -->
-            <div class="bulk-bar" *ngIf="selectedTripIds.size > 0">
-              <span>{{ selectedTripIds.size }} trips selected</span>
-              <div class="bulk-actions">
-                <button class="btn btn-secondary btn-sm" (click)="bulkUpdateStatus('Active')">Mark Active</button>
-                <button class="btn btn-secondary btn-sm" (click)="bulkUpdateStatus('Completed')">Mark Completed</button>
               </div>
             </div>
 
@@ -209,7 +205,6 @@ import { ValidDateDirective } from '../../directives/valid-date.directive';
                         [cdkConnectedOverlayPush]="true"
                         (overlayOutsideClick)="closeRowMenu()"
                         (overlayKeydown)="onOverlayKeydown($event)"
-                        (detach)="closeRowMenu()"
                       >
                         <div class="action-dropdown overlay-menu" (click)="$event.stopPropagation()">
                           <button (click)="closeRowMenu(); viewTrip(trip.id)">👁 View Details</button>

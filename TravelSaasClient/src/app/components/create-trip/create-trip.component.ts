@@ -134,38 +134,42 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
                   <option value="Couple">Couple</option>
                   <option value="Adventure">Adventure</option>
                   <option value="Corporate">Corporate</option>
+                  <option value="Mystery Trip">Mystery Trip</option>
                 </select>
               </div>
             </div>
 
-            <div class="form-row">
-              <div class="form-field">
-                <label for="tripOrigin">Origin <span class="req">*</span></label>
-                <app-location-autocomplete
-                  inputId="tripOrigin"
-                  [(value)]="origin"
-                  placeholder="Search origin city or landmark..."
-                />
+            <ng-container *ngIf="category !== 'Mystery Trip'">
+              <div class="form-row">
+                <div class="form-field">
+                  <label for="tripOrigin">Origin <span class="req">*</span></label>
+                  <app-location-autocomplete
+                    inputId="tripOrigin"
+                    [value]="origin"
+                    (valueChange)="onOriginChanged($event)"
+                    placeholder="Search origin city or landmark..."
+                  />
+                </div>
+                <div class="form-field">
+                  <label for="tripDestination">Destination <span class="req">*</span></label>
+                  <app-location-autocomplete
+                    inputId="tripDestination"
+                    [(value)]="destination"
+                    placeholder="Search destination city or landmark..."
+                  />
+                </div>
               </div>
-              <div class="form-field">
-                <label for="tripDestination">Destination <span class="req">*</span></label>
-                <app-location-autocomplete
-                  inputId="tripDestination"
-                  [(value)]="destination"
-                  placeholder="Search destination city or landmark..."
-                />
-              </div>
-            </div>
 
-            <div class="form-field">
-              <label for="tripVia">Via</label>
-              <app-location-autocomplete
-                inputId="tripVia"
-                [(value)]="via"
-                [bias]="destination || origin"
-                placeholder="Search transit stop (e.g. Madurai, Theni)..."
-              />
-            </div>
+              <div class="form-field">
+                <label for="tripVia">Via</label>
+                <app-location-autocomplete
+                  inputId="tripVia"
+                  [(value)]="via"
+                  [bias]="destination || origin"
+                  placeholder="Search transit stop (e.g. Madurai, Theni)..."
+                />
+              </div>
+            </ng-container>
 
             <div class="form-field">
               <label>Configured Pickup / Drop Points</label>
@@ -631,7 +635,7 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
               </div>
               <div class="preview-facts">
                 <div>🚌 {{ pickupDrop }}</div>
-                <div>💺 {{ totalSeats }} Seats</div>
+                <div>💺 {{ isUnlimitedSeats ? 'Unlimited Seats' : (totalSeats + ' Seats') }}</div>
                 <div>🍽️ {{ foodInfo }}</div>
               </div>
               <p class="preview-desc" *ngIf="description">{{ description }}</p>
@@ -1992,6 +1996,37 @@ export class CreateTripComponent implements OnInit {
     return !this.startDateRelationError && !this.endDateRelationError && !this.lastBookingDateRelationError;
   }
 
+  onOriginChanged(nextOrigin: string) {
+    this.origin = nextOrigin;
+    if (!this.isEditMode() && this.itineraryDays.length > 0) {
+      const trimmed = (nextOrigin || '').trim();
+      const day1 = this.itineraryDays[0];
+      if (day1.items.length === 0) {
+        if (trimmed) {
+          const parsedStart = this.startDateTime ? parseStrictDateTimeLocal(this.startDateTime) : null;
+          const timeStr = parsedStart
+            ? `${String(parsedStart.hours).padStart(2, '0')}:${String(parsedStart.minutes).padStart(2, '0')}`
+            : DEFAULT_INLINE_TIME;
+          day1.items = [{
+            timeString: timeStr,
+            activity: `Trip starts from ${trimmed}`,
+            activityType: 'Departure',
+            status: 'Scheduled',
+            location: trimmed,
+            notes: '',
+            sortOrder: 0
+          }];
+        }
+      } else {
+        const firstItem = day1.items[0];
+        if (firstItem.activity.startsWith('Trip starts') || firstItem.activity === 'Trip Started') {
+          firstItem.activity = trimmed ? `Trip starts from ${trimmed}` : 'Trip Started';
+          firstItem.location = trimmed;
+        }
+      }
+    }
+  }
+
   private validateAllDatesBeforeSubmit(): boolean {
     const relValid = this.validateDateRelationships(true);
     let firstError: string | null = null;
@@ -2480,8 +2515,10 @@ export class CreateTripComponent implements OnInit {
   getPublishValidationErrors(): string[] {
     const errors: string[] = [];
     if (!this.tripName.trim()) errors.push('Trip Name is required.');
-    if (!this.origin.trim()) errors.push('Origin is required.');
-    if (!this.destination.trim()) errors.push('Destination is required.');
+    if (this.category !== 'Mystery Trip') {
+      if (!this.origin.trim()) errors.push('Origin is required.');
+      if (!this.destination.trim()) errors.push('Destination is required.');
+    }
     if (!this.startDateTime || !this.endDateTime || new Date(this.endDateTime) <= new Date(this.startDateTime)) {
       errors.push('End Date & Time must be after Start Date & Time.');
     }
@@ -2513,8 +2550,10 @@ export class CreateTripComponent implements OnInit {
 
   goToBookingPage() {
     this.showPublishSuccessModal = false;
-    if (this.publishedPublicSlug) {
-      this.router.navigate(['/public/trips', this.publishedPublicSlug]);
+    if (this.publishedPublicUrl) {
+      window.open(this.publishedPublicUrl, '_blank', 'noopener,noreferrer');
+    } else if (this.publishedPublicSlug) {
+      window.open(`${window.location.origin}/public/trips/${this.publishedPublicSlug}`, '_blank', 'noopener,noreferrer');
     } else if (this.publishedTripId) {
       this.router.navigate(['/trips', this.publishedTripId]);
     }
@@ -2538,7 +2577,7 @@ export class CreateTripComponent implements OnInit {
       this.toast.error('Trip Name is required.');
       return;
     }
-    if (!this.origin.trim() || !this.destination.trim()) {
+    if (this.category !== 'Mystery Trip' && (!this.origin.trim() || !this.destination.trim())) {
       this.toast.error('Origin and Destination are required.');
       return;
     }
@@ -2589,8 +2628,8 @@ export class CreateTripComponent implements OnInit {
       description: this.description,
       thumbnailUrl: this.thumbnailUrl,
       category: this.category || 'Family Trip',
-      origin: this.origin.trim(),
-      destination: this.destination.trim(),
+      origin: this.category === 'Mystery Trip' && !this.origin.trim() ? 'Mystery' : this.origin.trim(),
+      destination: this.category === 'Mystery Trip' && !this.destination.trim() ? 'Mystery' : this.destination.trim(),
       via: this.via,
       startDateTime: this.startDateTime ? new Date(this.startDateTime).toISOString() : new Date().toISOString(),
       endDateTime: this.endDateTime ? new Date(this.endDateTime).toISOString() : new Date(Date.now() + 86400000).toISOString(),

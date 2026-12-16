@@ -318,6 +318,7 @@ public class PublicTripsController : ControllerBase
         }
 
         _context.BookingRequests.Add(booking);
+        _context.TripMembers.AddRange(BuildPublicTripMembers(trip, booking, isConfirmed: false));
         _context.BookingPayments.Add(new BookingPayment
         {
             TenantId = trip.TenantId,
@@ -1243,94 +1244,28 @@ public class PublicTripsController : ControllerBase
             trip.BookedSeats += seatsNeeded;
         }
 
-        var pickupDisplay = booking.PickupAddress ?? booking.PickupPlaceName ?? booking.PickupLocation;
-        var dropDisplay = booking.DropAddress ?? booking.DropPlaceName ?? booking.DropLocation;
         var seatsNeededForTravellers = booking.Passengers.Any()
             ? booking.Passengers.Count
             : booking.AdultCount + booking.ChildCount;
 
-        if (booking.Passengers.Any())
+        var existingTravellers = await _context.TripMembers.IgnoreQueryFilters()
+            .Where(tm => tm.BookingRequestId == booking.Id)
+            .ToListAsync();
+
+        if (existingTravellers.Any())
         {
-            for (var i = 0; i < booking.Passengers.Count; i++)
+            foreach (var tm in existingTravellers)
             {
-                var passenger = booking.Passengers[i];
-                var age = Math.Max(0, DateTime.UtcNow.Year - passenger.DateOfBirth.Year -
-                    (DateTime.UtcNow.DayOfYear < passenger.DateOfBirth.DayOfYear ? 1 : 0));
-                var price = passenger.PricingTier == "Child" ? trip.ChildPrice : trip.AdultPrice;
-                _context.TripMembers.Add(new TripMember
-                {
-                    TenantId = trip.TenantId,
-                    TripId = trip.Id,
-                    BookingRequestId = booking.Id,
-                    TravellerName = passenger.FullName,
-                    DateOfBirth = passenger.DateOfBirth,
-                    Age = age,
-                    Gender = "Unspecified",
-                    AgeGender = $"{age} / Unspecified",
-                    Contact = booking.Phone,
-                    Type = i == 0 ? "Main" : "Sub",
-                    PickupLocation = pickupDisplay,
-                    DropLocation = dropDisplay,
-                    PricingTier = passenger.PricingTier,
-                    BookingStatus = "Confirmed",
-                    PaymentStatus = PaymentStatus.Paid,
-                    TotalAmount = price,
-                    PaidAmount = price,
-                    BalanceAmount = 0,
-                    FoodInfo = passenger.FoodPreference
-                });
+                tm.BookingStatus = "Confirmed";
+                tm.PaymentStatus = PaymentStatus.Paid;
+                tm.PaidAmount = tm.TotalAmount;
+                tm.BalanceAmount = 0;
+                tm.BookedBy = "Online";
             }
         }
         else
         {
-            for (var i = 0; i < booking.AdultCount; i++)
-            {
-                _context.TripMembers.Add(new TripMember
-                {
-                    TenantId = trip.TenantId,
-                    TripId = trip.Id,
-                    BookingRequestId = booking.Id,
-                    TravellerName = i == 0 ? booking.CustomerName : $"{booking.CustomerName} (Adult {i + 1})",
-                    Age = 30,
-                    Gender = "Unspecified",
-                    AgeGender = "30 / Unspecified",
-                    Contact = booking.Phone,
-                    Type = i == 0 ? "Main" : "Sub",
-                    PickupLocation = pickupDisplay,
-                    DropLocation = dropDisplay,
-                    PricingTier = "Adult",
-                    BookingStatus = "Confirmed",
-                    PaymentStatus = PaymentStatus.Paid,
-                    TotalAmount = trip.AdultPrice,
-                    PaidAmount = trip.AdultPrice,
-                    BalanceAmount = 0,
-                    FoodInfo = booking.FoodPreference
-                });
-            }
-            for (var i = 0; i < booking.ChildCount; i++)
-            {
-                _context.TripMembers.Add(new TripMember
-                {
-                    TenantId = trip.TenantId,
-                    TripId = trip.Id,
-                    BookingRequestId = booking.Id,
-                    TravellerName = $"{booking.CustomerName} (Child {i + 1})",
-                    Age = 10,
-                    Gender = "Unspecified",
-                    AgeGender = "10 / Unspecified",
-                    Contact = booking.Phone,
-                    Type = "Sub",
-                    PickupLocation = pickupDisplay,
-                    DropLocation = dropDisplay,
-                    PricingTier = "Child",
-                    BookingStatus = "Confirmed",
-                    PaymentStatus = PaymentStatus.Paid,
-                    TotalAmount = trip.ChildPrice,
-                    PaidAmount = trip.ChildPrice,
-                    BalanceAmount = 0,
-                    FoodInfo = booking.FoodPreference
-                });
-            }
+            _context.TripMembers.AddRange(BuildPublicTripMembers(trip, booking, isConfirmed: true));
         }
 
         var paymentRecordExists = await _context.Payments.IgnoreQueryFilters()
@@ -1487,6 +1422,108 @@ public class PublicTripsController : ControllerBase
         if (trip.LastBookingDate.HasValue && DateTime.UtcNow > trip.LastBookingDate.Value.Date.AddDays(1).AddSeconds(-1))
             return (false, $"Booking closed on {trip.LastBookingDate.Value:dd MMM yyyy}.");
         return (true, null);
+    }
+
+    private static List<TripMember> BuildPublicTripMembers(Trip trip, BookingRequest booking, bool isConfirmed)
+    {
+        var pickupDisplay = booking.PickupAddress ?? booking.PickupPlaceName ?? booking.PickupLocation;
+        var dropDisplay = booking.DropAddress ?? booking.DropPlaceName ?? booking.DropLocation;
+        var status = isConfirmed ? PaymentStatus.Paid : PaymentStatus.Pending;
+        var bookingStatus = isConfirmed ? "Confirmed" : "Pending";
+        var bookedAt = booking.CreatedAt != default ? booking.CreatedAt : DateTime.UtcNow;
+        var list = new List<TripMember>();
+
+        if (booking.Passengers.Any())
+        {
+            for (var i = 0; i < booking.Passengers.Count; i++)
+            {
+                var passenger = booking.Passengers[i];
+                var age = Math.Max(0, DateTime.UtcNow.Year - passenger.DateOfBirth.Year -
+                    (DateTime.UtcNow.DayOfYear < passenger.DateOfBirth.DayOfYear ? 1 : 0));
+                var price = passenger.PricingTier == "Child" ? trip.ChildPrice : trip.AdultPrice;
+                list.Add(new TripMember
+                {
+                    TenantId = trip.TenantId,
+                    TripId = trip.Id,
+                    BookingRequestId = booking.Id,
+                    TravellerName = passenger.FullName,
+                    DateOfBirth = passenger.DateOfBirth,
+                    Age = age,
+                    Gender = "Unspecified",
+                    AgeGender = $"{age} / Unspecified",
+                    Contact = booking.Phone,
+                    Type = i == 0 ? "Main" : "Sub",
+                    PickupLocation = pickupDisplay,
+                    DropLocation = dropDisplay,
+                    PricingTier = passenger.PricingTier,
+                    BookingStatus = bookingStatus,
+                    PaymentStatus = status,
+                    TotalAmount = price,
+                    PaidAmount = isConfirmed ? price : 0,
+                    BalanceAmount = isConfirmed ? 0 : price,
+                    FoodInfo = passenger.FoodPreference,
+                    BookedBy = "Online",
+                    CreatedAt = bookedAt
+                });
+            }
+        }
+        else
+        {
+            for (var i = 0; i < booking.AdultCount; i++)
+            {
+                list.Add(new TripMember
+                {
+                    TenantId = trip.TenantId,
+                    TripId = trip.Id,
+                    BookingRequestId = booking.Id,
+                    TravellerName = i == 0 ? booking.CustomerName : $"{booking.CustomerName} (Adult {i + 1})",
+                    Age = 30,
+                    Gender = "Unspecified",
+                    AgeGender = "30 / Unspecified",
+                    Contact = booking.Phone,
+                    Type = i == 0 ? "Main" : "Sub",
+                    PickupLocation = pickupDisplay,
+                    DropLocation = dropDisplay,
+                    PricingTier = "Adult",
+                    BookingStatus = bookingStatus,
+                    PaymentStatus = status,
+                    TotalAmount = trip.AdultPrice,
+                    PaidAmount = isConfirmed ? trip.AdultPrice : 0,
+                    BalanceAmount = isConfirmed ? 0 : trip.AdultPrice,
+                    FoodInfo = booking.FoodPreference,
+                    BookedBy = "Online",
+                    CreatedAt = bookedAt
+                });
+            }
+            for (var i = 0; i < booking.ChildCount; i++)
+            {
+                list.Add(new TripMember
+                {
+                    TenantId = trip.TenantId,
+                    TripId = trip.Id,
+                    BookingRequestId = booking.Id,
+                    TravellerName = $"{booking.CustomerName} (Child {i + 1})",
+                    Age = 10,
+                    Gender = "Unspecified",
+                    AgeGender = "10 / Unspecified",
+                    Contact = booking.Phone,
+                    Type = "Sub",
+                    PickupLocation = pickupDisplay,
+                    DropLocation = dropDisplay,
+                    PricingTier = "Child",
+                    BookingStatus = bookingStatus,
+                    PaymentStatus = status,
+                    TotalAmount = trip.ChildPrice,
+                    PaidAmount = isConfirmed ? trip.ChildPrice : 0,
+                    BalanceAmount = isConfirmed ? 0 : trip.ChildPrice,
+                    FoodInfo = booking.FoodPreference,
+                    BookedBy = "Online",
+                    CreatedAt = bookedAt
+                });
+            }
+        }
+
+        return list;
     }
 }
 

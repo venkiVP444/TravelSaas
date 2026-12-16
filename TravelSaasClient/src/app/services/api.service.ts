@@ -475,6 +475,9 @@ export class ApiService {
     if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:')) {
       return url;
     }
+    if (url.startsWith('/assets/') || url.startsWith('assets/')) {
+      return url.startsWith('/') ? url : `/${url}`;
+    }
     if (url.startsWith('/uploads/')) {
       const parts = url.split('/').filter(Boolean);
       if (parts.length >= 4) {

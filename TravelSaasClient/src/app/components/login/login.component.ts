@@ -1,8 +1,9 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
+import { PreferencesService } from '../../services/preferences.service';
 import { ToastService } from '../../services/toast.service';
 
 @Component({
@@ -38,6 +39,7 @@ import { ToastService } from '../../services/toast.service';
             <input
               type="email"
               [(ngModel)]="email"
+              (ngModelChange)="errorMessage.set(null)"
               name="email"
               placeholder="e.g. admin@v4journey.com"
               required
@@ -47,14 +49,21 @@ import { ToastService } from '../../services/toast.service';
 
           <div class="field-group">
             <label>Password</label>
-            <input
-              type="password"
-              [(ngModel)]="password"
-              name="password"
-              placeholder="••••••••"
-              required
-              autocomplete="current-password"
-            />
+            <div class="pwd-wrap">
+              <input
+                [type]="showLoginPassword() ? 'text' : 'password'"
+                [(ngModel)]="password"
+                (ngModelChange)="errorMessage.set(null)"
+                name="password"
+                placeholder="••••••••"
+                required
+                autocomplete="current-password"
+              />
+              <button type="button" class="pwd-eye-btn" (click)="showLoginPassword.set(!showLoginPassword())" [attr.aria-label]="showLoginPassword() ? 'Hide password' : 'Show password'">
+                <svg *ngIf="!showLoginPassword()" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg *ngIf="showLoginPassword()" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+              </button>
+            </div>
             <button type="button" class="forgot-link" (click)="requestPasswordReset()">Forgot password?</button>
           </div>
 
@@ -114,7 +123,13 @@ import { ToastService } from '../../services/toast.service';
             </div>
             <div class="field-group">
               <label>Password *</label>
-              <input type="password" [(ngModel)]="regPassword" name="regPassword" placeholder="Min 8 characters" required />
+              <div class="pwd-wrap">
+                <input [type]="showRegPassword() ? 'text' : 'password'" [(ngModel)]="regPassword" name="regPassword" placeholder="Min 8 characters" required />
+                <button type="button" class="pwd-eye-btn" (click)="showRegPassword.set(!showRegPassword())" [attr.aria-label]="showRegPassword() ? 'Hide password' : 'Show password'">
+                  <svg *ngIf="!showRegPassword()" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg *ngIf="showRegPassword()" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -234,14 +249,15 @@ import { ToastService } from '../../services/toast.service';
     .form-title {
       font-size: 16px;
       font-weight: 600;
-      color: #fff;
+      color: var(--text-main);
       margin-bottom: 4px;
     }
 
     .alert-box {
       background: var(--danger-bg);
       border: 1px solid var(--danger);
-      color: #fca5a5;
+      color: var(--danger);
+      font-weight: 500;
       padding: 10px 14px;
       border-radius: var(--radius-md);
       font-size: 13px;
@@ -403,19 +419,59 @@ import { ToastService } from '../../services/toast.service';
       justify-content: space-between;
       align-items: center;
     }
+
+    .pwd-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .pwd-wrap input {
+      padding-right: 40px;
+    }
+
+    .pwd-eye-btn {
+      position: absolute;
+      right: 10px;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px;
+      cursor: pointer;
+    }
+
+    .pwd-eye-btn:hover {
+      color: var(--primary);
+    }
   `]
 })
-export class LoginComponent {
+export class LoginComponent implements OnInit {
   private auth = inject(AuthService);
+  private prefs = inject(PreferencesService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private toast = inject(ToastService);
 
   mode = signal<'login' | 'register' | 'verify-otp'>('login');
+  showLoginPassword = signal(false);
+  showRegPassword = signal(false);
   email = 'admin@v4journey.com';
   password = 'Admin@123';
   loading = signal(false);
   errorMessage = signal<string | null>(null);
+
+  ngOnInit() {
+    this.route.queryParams.subscribe(params => {
+      if (params['mode'] === 'register') {
+        this.switchMode('register');
+      } else if (params['mode'] === 'login') {
+        this.switchMode('login');
+      }
+    });
+  }
 
   // Register & OTP fields
   regOrgName = '';
@@ -478,6 +534,7 @@ export class LoginComponent {
     this.auth.verifyRegistrationOtp({ registrationId: regId, otpCode: this.otpCode.trim() }).subscribe({
       next: res => {
         this.loading.set(false);
+        this.prefs.loadFromServer();
         this.toast.success(`Welcome to V4Journey, ${res.user.fullName}!`);
         this.router.navigateByUrl('/dashboard');
       },
@@ -513,24 +570,47 @@ export class LoginComponent {
   }
 
   onLogin() {
-    if (!this.email || !this.password) {
-      this.errorMessage.set('Please enter both email and password.');
+    const trimmedEmail = this.email.trim();
+    if (!trimmedEmail || !this.password) {
+      const msg = 'Please enter both email and password.';
+      this.errorMessage.set(msg);
+      this.toast.error(msg);
       return;
     }
 
     this.loading.set(true);
     this.errorMessage.set(null);
 
-    this.auth.login({ email: this.email, password: this.password }).subscribe({
+    this.auth.login({ email: trimmedEmail, password: this.password }).subscribe({
       next: res => {
         this.loading.set(false);
+        this.prefs.loadFromServer();
         this.toast.success(`Welcome back, ${res.user.fullName}!`);
         const returnUrl = this.route.snapshot.queryParams['returnUrl'] || '/dashboard';
         this.router.navigateByUrl(returnUrl);
       },
       error: err => {
         this.loading.set(false);
-        this.errorMessage.set(err.error?.message || 'Invalid email or password. Please try again.');
+        let msg = err.error?.message;
+        if (!msg && err.error?.errors) {
+          const firstKey = Object.keys(err.error.errors)[0];
+          if (firstKey && Array.isArray(err.error.errors[firstKey]) && err.error.errors[firstKey].length > 0) {
+            msg = err.error.errors[firstKey][0];
+          }
+        }
+        if (!msg) {
+          if (err.status === 0) {
+            msg = 'Unable to reach server. Please check your connection and try again.';
+          } else if (err.status === 429) {
+            msg = 'Too many login attempts. Please wait a minute and try again.';
+          } else if (err.status >= 500) {
+            msg = 'Server or database error during sign-in. Please ensure the database is running and try again.';
+          } else {
+            msg = 'Invalid email or password. Please try again.';
+          }
+        }
+        this.errorMessage.set(msg);
+        this.toast.error(msg);
       }
     });
   }

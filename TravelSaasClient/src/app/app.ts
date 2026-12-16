@@ -39,6 +39,6 @@ export class App implements OnInit {
   }
 
   isPublicRoute(): boolean {
-    return this.router.url.startsWith('/public/');
+    return this.router.url.startsWith('/public/') || this.router.url.startsWith('/trips/public/');
   }
 }

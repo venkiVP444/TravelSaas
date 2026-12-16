@@ -157,6 +157,8 @@ public class TripMember : ITenantScoped
     public string FoodInfo { get; set; } = "Non-Veg"; // Veg, Non-Veg
     public string? Notes { get; set; }
     public Guid? BookingRequestId { get; set; }
+    public string BookedBy { get; set; } = "You"; // You, Online
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public string CustomFieldsJson { get; set; } = "{}";
 }
 

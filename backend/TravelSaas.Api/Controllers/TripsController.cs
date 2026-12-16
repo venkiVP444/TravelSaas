@@ -325,6 +325,13 @@ public class TripsController : ControllerBase
             ))
             .ToList();
 
+        var existingBookingIds = trip.Travellers
+            .Where(tr => tr.BookingRequestId.HasValue)
+            .Select(tr => tr.BookingRequestId!.Value)
+            .ToHashSet();
+
+        var bookingCreatedAtById = trip.BookingRequests.ToDictionary(b => b.Id, b => b.CreatedAt);
+
         var travellerDtos = trip.Travellers
             .OrderBy(tr => tr.Type == "Main" ? 0 : 1)
             .Select(tr => new TripTravellerDto(
@@ -346,9 +353,109 @@ public class TripsController : ControllerBase
                 tr.BookingStatus,
                 tr.TotalAmount > 0 ? tr.TotalAmount : (tr.PricingTier == "Child" ? trip.ChildPrice : trip.AdultPrice),
                 tr.Notes,
-                tr.BookingRequestId
+                tr.BookingRequestId,
+                tr.BookingRequestId.HasValue ? "Online" : (string.IsNullOrWhiteSpace(tr.BookedBy) ? "You" : tr.BookedBy),
+                tr.CreatedAt != default
+                    ? tr.CreatedAt
+                    : (tr.BookingRequestId.HasValue && bookingCreatedAtById.TryGetValue(tr.BookingRequestId.Value, out var brAt) ? brAt : trip.CreatedAt)
             ))
             .ToList();
+
+        // Include any legacy public booking requests created before TripMembers sync on submit
+        foreach (var br in trip.BookingRequests.Where(b => !existingBookingIds.Contains(b.Id)))
+        {
+            var pickup = br.PickupAddress ?? br.PickupPlaceName ?? br.PickupLocation;
+            var drop = br.DropAddress ?? br.DropPlaceName ?? br.DropLocation;
+            if (br.Passengers.Any())
+            {
+                for (var i = 0; i < br.Passengers.Count; i++)
+                {
+                    var p = br.Passengers[i];
+                    var age = Math.Max(0, DateTime.UtcNow.Year - p.DateOfBirth.Year - (DateTime.UtcNow.DayOfYear < p.DateOfBirth.DayOfYear ? 1 : 0));
+                    var unitPrice = p.PricingTier == "Child" ? trip.ChildPrice : trip.AdultPrice;
+                    var isPaid = br.PaymentStatus == BookingPaymentStatus.Confirmed;
+                    travellerDtos.Add(new TripTravellerDto(
+                        p.Id,
+                        p.FullName,
+                        age,
+                        "Unspecified",
+                        $"{age} / Unspecified",
+                        br.Phone,
+                        i == 0 ? "Main" : "Sub",
+                        pickup,
+                        drop,
+                        br.PaymentStatus.ToString(),
+                        isPaid ? unitPrice : 0,
+                        isPaid ? 0 : unitPrice,
+                        p.FoodPreference,
+                        "{}",
+                        p.PricingTier,
+                        br.Status.ToString(),
+                        unitPrice,
+                        br.Notes,
+                        br.Id,
+                        "Online",
+                        br.CreatedAt
+                    ));
+                }
+            }
+            else
+            {
+                var isPaid = br.PaymentStatus == BookingPaymentStatus.Confirmed;
+                for (var i = 0; i < br.AdultCount; i++)
+                {
+                    travellerDtos.Add(new TripTravellerDto(
+                        Guid.NewGuid(),
+                        i == 0 ? br.CustomerName : $"{br.CustomerName} (Adult {i + 1})",
+                        30,
+                        "Unspecified",
+                        "30 / Unspecified",
+                        br.Phone,
+                        i == 0 ? "Main" : "Sub",
+                        pickup,
+                        drop,
+                        br.PaymentStatus.ToString(),
+                        isPaid ? trip.AdultPrice : 0,
+                        isPaid ? 0 : trip.AdultPrice,
+                        br.FoodPreference,
+                        "{}",
+                        "Adult",
+                        br.Status.ToString(),
+                        trip.AdultPrice,
+                        br.Notes,
+                        br.Id,
+                        "Online",
+                        br.CreatedAt
+                    ));
+                }
+                for (var i = 0; i < br.ChildCount; i++)
+                {
+                    travellerDtos.Add(new TripTravellerDto(
+                        Guid.NewGuid(),
+                        $"{br.CustomerName} (Child {i + 1})",
+                        10,
+                        "Unspecified",
+                        "10 / Unspecified",
+                        br.Phone,
+                        "Sub",
+                        pickup,
+                        drop,
+                        br.PaymentStatus.ToString(),
+                        isPaid ? trip.ChildPrice : 0,
+                        isPaid ? 0 : trip.ChildPrice,
+                        br.FoodPreference,
+                        "{}",
+                        "Child",
+                        br.Status.ToString(),
+                        trip.ChildPrice,
+                        br.Notes,
+                        br.Id,
+                        "Online",
+                        br.CreatedAt
+                    ));
+                }
+            }
+        }
 
         var teamDtos = trip.TeamAssignments
             .Where(ta => ta.Member != null)
@@ -1581,6 +1688,8 @@ public class TripsController : ControllerBase
             BalanceAmount = balanceAmount,
             FoodInfo = request.FoodInfo ?? "Non-Veg",
             Notes = request.Notes?.Trim(),
+            BookedBy = "You",
+            CreatedAt = DateTime.UtcNow,
             CustomFieldsJson = request.CustomFieldsJson ?? "{}"
         };
 
@@ -1639,7 +1748,10 @@ public class TripsController : ControllerBase
             traveller.PricingTier,
             traveller.BookingStatus,
             traveller.TotalAmount,
-            traveller.Notes
+            traveller.Notes,
+            traveller.BookingRequestId,
+            traveller.BookedBy,
+            traveller.CreatedAt
         ));
     }
 

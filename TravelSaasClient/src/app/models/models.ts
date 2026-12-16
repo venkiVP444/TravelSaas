@@ -190,6 +190,8 @@ export interface TripTraveller {
   bookingStatus?: string;
   totalAmount?: number;
   notes?: string;
+  bookedBy?: string;
+  createdAt?: string;
 }
 
 export interface AddTravellerPayload {

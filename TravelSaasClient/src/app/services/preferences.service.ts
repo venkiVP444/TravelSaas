@@ -83,6 +83,10 @@ export class PreferencesService {
     }
   }
 
+  private getStorageKey(): string {
+    return `${this.STORAGE_KEY}_${this.auth.getTenantId()}`;
+  }
+
   private getHeaders(): HttpHeaders {
     let headers = new HttpHeaders();
     const token = this.auth.getToken();
@@ -94,7 +98,7 @@ export class PreferencesService {
 
   private loadFromStorage(): UserPreferences {
     try {
-      const raw = localStorage.getItem(this.STORAGE_KEY);
+      const raw = localStorage.getItem(this.getStorageKey());
       if (!raw) return structuredClone(DEFAULT_USER_PREFERENCES);
       const parsed = JSON.parse(raw);
       return {
@@ -111,10 +115,13 @@ export class PreferencesService {
   }
 
   private saveToStorage(prefs: UserPreferences) {
-    localStorage.setItem(this.STORAGE_KEY, JSON.stringify(prefs));
+    localStorage.setItem(this.getStorageKey(), JSON.stringify(prefs));
   }
 
   loadFromServer(): void {
+    const cached = this.loadFromStorage();
+    this.preferences.set(cached);
+    this.applyTheme(cached);
     if (!this.auth.isAuthenticated()) return;
     this.http.get<UserPreferences>(`${this.settingsUrl}/preferences`, { headers: this.getHeaders() }).subscribe({
       next: prefs => {
@@ -160,8 +167,26 @@ export class PreferencesService {
     root.setAttribute('data-theme', resolved);
 
     const accent = prefs.accentColor || '#ff4500';
+    const rgb = this.hexToRgb(accent);
     root.style.setProperty('--primary', accent);
-    root.style.setProperty('--primary-hover', accent);
+    if (rgb) {
+      const darker = `rgb(${Math.max(0, Math.round(rgb.r * 0.84))}, ${Math.max(0, Math.round(rgb.g * 0.84))}, ${Math.max(0, Math.round(rgb.b * 0.84))})`;
+      root.style.setProperty('--primary-hover', darker);
+      root.style.setProperty('--primary-light', `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.14)`);
+      root.style.setProperty('--primary-glow', `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.32)`);
+    } else {
+      root.style.setProperty('--primary-hover', accent);
+    }
+  }
+
+  private hexToRgb(hex: string): { r: number; g: number; b: number } | null {
+    const clean = hex.replace('#', '').trim();
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+    return {
+      r: parseInt(clean.slice(0, 2), 16),
+      g: parseInt(clean.slice(2, 4), 16),
+      b: parseInt(clean.slice(4, 6), 16)
+    };
   }
 
   getCurrencySymbol(): string {
