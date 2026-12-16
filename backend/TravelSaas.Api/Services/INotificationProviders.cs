@@ -137,6 +137,7 @@ public sealed class ResendEmailNotificationProvider : IEmailNotificationProvider
         var from = _configuration["Notifications:Resend:From"]
                    ?? _configuration["Notifications:SMTP:From"]
                    ?? "V4Journey <onboarding@resend.dev>";
+        var replyTo = _configuration["Notifications:Resend:ReplyTo"];
 
         if (string.IsNullOrWhiteSpace(apiKey))
         {
@@ -146,13 +147,18 @@ public sealed class ResendEmailNotificationProvider : IEmailNotificationProvider
         var client = _httpClientFactory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.resend.com/emails");
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
-        request.Content = System.Net.Http.Json.JsonContent.Create(new
+        var payload = new Dictionary<string, object>
         {
-            from,
-            to = new[] { recipient },
-            subject,
-            html = body
-        });
+            ["from"] = from,
+            ["to"] = new[] { recipient },
+            ["subject"] = subject,
+            ["html"] = body
+        };
+        if (!string.IsNullOrWhiteSpace(replyTo))
+        {
+            payload["reply_to"] = replyTo.Trim();
+        }
+        request.Content = System.Net.Http.Json.JsonContent.Create(payload);
 
         using var response = await client.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)

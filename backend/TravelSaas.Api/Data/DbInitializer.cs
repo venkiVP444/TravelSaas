@@ -27,6 +27,7 @@ public static class DbInitializer
             Name = "V4Journey Pvt Ltd",
             Slug = "v4journey",
             LogoUrl = "/assets/v4journey-logo.png",
+            ProfileJson = """{"displayName":"V4Journey Pvt Ltd","businessEmail":"v4journey@gmail.com","country":"India","primaryColor":"#ff4500"}""",
             CreatedAt = DateTime.UtcNow
         };
 
