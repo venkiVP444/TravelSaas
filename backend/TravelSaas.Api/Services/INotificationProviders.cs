@@ -120,6 +120,49 @@ public sealed class SmtpEmailNotificationProvider : IEmailNotificationProvider
     }
 }
 
+public sealed class ResendEmailNotificationProvider : IEmailNotificationProvider
+{
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IConfiguration _configuration;
+
+    public ResendEmailNotificationProvider(IHttpClientFactory httpClientFactory, IConfiguration configuration)
+    {
+        _httpClientFactory = httpClientFactory;
+        _configuration = configuration;
+    }
+
+    public async Task SendAsync(string recipient, string subject, string body, CancellationToken cancellationToken = default)
+    {
+        var apiKey = _configuration["Notifications:Resend:ApiKey"];
+        var from = _configuration["Notifications:Resend:From"]
+                   ?? _configuration["Notifications:SMTP:From"]
+                   ?? "V4Journey <onboarding@resend.dev>";
+
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            throw new InvalidOperationException("Resend API key (Notifications:Resend:ApiKey) is not configured.");
+        }
+
+        var client = _httpClientFactory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.resend.com/emails");
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
+        request.Content = System.Net.Http.Json.JsonContent.Create(new
+        {
+            from,
+            to = new[] { recipient },
+            subject,
+            html = body
+        });
+
+        using var response = await client.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            throw new InvalidOperationException($"Resend email API rejected the request ({(int)response.StatusCode}): {errorBody}");
+        }
+    }
+}
+
 public sealed class TwilioSmsNotificationProvider : ISmsNotificationProvider
 {
     private readonly IHttpClientFactory _httpClientFactory;

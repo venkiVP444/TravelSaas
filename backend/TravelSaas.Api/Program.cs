@@ -62,6 +62,10 @@ if (emailProviderMode.Equals("LocalTest", StringComparison.OrdinalIgnoreCase))
 {
     builder.Services.AddSingleton<IEmailNotificationProvider, LocalTestEmailNotificationProvider>();
 }
+else if (emailProviderMode.Equals("Resend", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddScoped<IEmailNotificationProvider, ResendEmailNotificationProvider>();
+}
 else
 {
     builder.Services.AddScoped<IEmailNotificationProvider, SmtpEmailNotificationProvider>();
@@ -184,7 +188,7 @@ builder.Services.AddCors(options =>
         }
         else
         {
-            var origins = allowedOriginsConfig.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var origins = allowedOriginsConfig.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             policy.WithOrigins(origins)
                   .AllowAnyHeader()
                   .AllowAnyMethod()
