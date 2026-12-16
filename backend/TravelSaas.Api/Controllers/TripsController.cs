@@ -982,10 +982,18 @@ public class TripsController : ControllerBase
             }
         }
 
+        // Delete old Schedules before Days so PostgreSQL cascade on DayId doesn't cause DbUpdateConcurrencyException
+        if (request.Schedules != null && trip.Schedules.Count > 0)
+        {
+            _context.TripItinerarySchedules.RemoveRange(trip.Schedules.ToList());
+            trip.Schedules.Clear();
+            await _context.SaveChangesAsync();
+        }
+
         // Update Days if supplied
         if (request.Days != null)
         {
-            _context.TripItineraryDays.RemoveRange(trip.Days);
+            _context.TripItineraryDays.RemoveRange(trip.Days.ToList());
             trip.Days.Clear();
             foreach (var d in request.Days)
             {
@@ -1004,8 +1012,6 @@ public class TripsController : ControllerBase
         // Update Schedules if supplied
         if (request.Schedules != null)
         {
-            _context.TripItinerarySchedules.RemoveRange(trip.Schedules);
-            trip.Schedules.Clear();
             int schedIdx = 0;
             foreach (var s in request.Schedules)
             {
