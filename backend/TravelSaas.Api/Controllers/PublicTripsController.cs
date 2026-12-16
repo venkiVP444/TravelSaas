@@ -1161,7 +1161,6 @@ public class PublicTripsController : ControllerBase
         if (currentPayment.Status == BookingPaymentStatus.Refunded ||
             currentPayment.Status == BookingPaymentStatus.PartiallyRefunded ||
             currentPayment.Status == BookingPaymentStatus.PaymentCancelled ||
-            currentPayment.Status == BookingPaymentStatus.PaymentFailed ||
             currentPayment.Status == BookingPaymentStatus.PaymentCapturedTripClosed ||
             currentPayment.Status == BookingPaymentStatus.PaymentCapturedSeatUnavailable)
         {
