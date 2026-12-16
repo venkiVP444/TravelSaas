@@ -902,6 +902,8 @@ public class TripsController : ControllerBase
         }
 
         var previousStartDate = trip.StartDateTime;
+        var normalizedStart = EnsureUtc(request.StartDateTime);
+        var normalizedEnd = EnsureUtc(request.EndDateTime);
         trip.Name = request.Name.Trim();
         trip.Description = request.Description;
         trip.ThumbnailUrl = request.ThumbnailUrl;
@@ -909,11 +911,11 @@ public class TripsController : ControllerBase
         trip.Origin = request.Origin?.Trim() ?? trip.Origin;
         trip.Destination = request.Destination?.Trim() ?? trip.Destination;
         trip.Via = request.Via;
-        trip.StartDateTime = request.StartDateTime;
-        trip.EndDateTime = request.EndDateTime;
+        trip.StartDateTime = normalizedStart;
+        trip.EndDateTime = normalizedEnd;
         if (request.LastBookingDate.HasValue)
         {
-            trip.LastBookingDate = request.LastBookingDate.Value;
+            trip.LastBookingDate = EnsureUtc(request.LastBookingDate.Value);
         }
         trip.Duration = request.Duration ?? trip.Duration;
         trip.TotalSeats = request.IsUnlimitedSeats ? 0 : request.TotalSeats;
@@ -994,7 +996,7 @@ public class TripsController : ControllerBase
                     TripId = trip.Id,
                     DayNumber = d.DayNumber,
                     Title = string.IsNullOrWhiteSpace(d.Title) ? $"Day {d.DayNumber}" : d.Title,
-                    DayDate = (d.DayDate.HasValue && d.DayDate.Value != default) ? d.DayDate.Value : trip.StartDateTime.AddDays(d.DayNumber - 1)
+                    DayDate = EnsureUtc((d.DayDate.HasValue && d.DayDate.Value != default) ? d.DayDate.Value : trip.StartDateTime.AddDays(d.DayNumber - 1))
                 });
             }
         }
@@ -2231,4 +2233,9 @@ public class TripsController : ControllerBase
         }
         return "\"" + text.Replace("\"", "\"\"") + "\"";
     }
+
+    private static DateTime EnsureUtc(DateTime dt) =>
+        dt.Kind == DateTimeKind.Utc ? dt
+        : dt.Kind == DateTimeKind.Local ? dt.ToUniversalTime()
+        : DateTime.SpecifyKind(dt, DateTimeKind.Utc);
 }
