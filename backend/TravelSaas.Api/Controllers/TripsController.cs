@@ -741,7 +741,7 @@ public class TripsController : ControllerBase
             {
                 var dayEntity = new TripItineraryDay
                 {
-                    Id = d.Id ?? Guid.NewGuid(),
+                    Id = Guid.NewGuid(),
                     TenantId = tenantId,
                     TripId = trip.Id,
                     DayNumber = d.DayNumber,
@@ -991,7 +991,7 @@ public class TripsController : ControllerBase
             {
                 trip.Days.Add(new TripItineraryDay
                 {
-                    Id = d.Id ?? Guid.NewGuid(),
+                    Id = Guid.NewGuid(),
                     TenantId = tenantId,
                     TripId = trip.Id,
                     DayNumber = d.DayNumber,
@@ -1015,24 +1015,16 @@ public class TripsController : ControllerBase
                     schedStatus = parsedSchedStatus;
                 }
 
-                Guid? dayId = s.DayId;
-                if (!dayId.HasValue && trip.Days.Any())
-                {
-                    var matchingDay = trip.Days.FirstOrDefault(d => d.DayNumber == s.DayNumber);
-                    if (matchingDay != null)
-                    {
-                        dayId = matchingDay.Id;
-                    }
-                }
+                Guid? dayId = trip.Days.FirstOrDefault(d => d.DayNumber == s.DayNumber)?.Id;
 
                 trip.Schedules.Add(new TripItinerarySchedule
                 {
-                    Id = s.Id ?? Guid.NewGuid(),
+                    Id = Guid.NewGuid(),
                     TenantId = tenantId,
                     TripId = trip.Id,
                     DayId = dayId,
                     DayNumber = s.DayNumber,
-                    DayDate = (s.DayDate.HasValue && s.DayDate.Value != default) ? s.DayDate.Value : trip.StartDateTime.AddDays(Math.Max(0, s.DayNumber - 1)),
+                    DayDate = EnsureUtc((s.DayDate.HasValue && s.DayDate.Value != default) ? s.DayDate.Value : trip.StartDateTime.AddDays(Math.Max(0, s.DayNumber - 1))),
                     TimeString = !string.IsNullOrWhiteSpace(s.TimeString) ? s.TimeString.Trim() : (!string.IsNullOrWhiteSpace(s.Time) ? s.Time.Trim() : "10:00 AM"),
                     Activity = !string.IsNullOrWhiteSpace(s.Activity) ? s.Activity.Trim() : (!string.IsNullOrWhiteSpace(s.ActivityTitle) ? s.ActivityTitle.Trim() : "Sightseeing"),
                     Description = s.Description,
