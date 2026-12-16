@@ -719,7 +719,7 @@ public class TripsController : ControllerBase
                 {
                     continue;
                 }
-                trip.RoutePoints.Add(new TripRoutePoint
+                _context.TripRoutePoints.Add(new TripRoutePoint
                 {
                     TenantId = tenantId,
                     TripId = trip.Id,
@@ -807,7 +807,7 @@ public class TripsController : ControllerBase
                 var member = await _context.Members.FirstOrDefaultAsync(m => m.Id == mId && m.TenantId == tenantId);
                 if (member != null)
                 {
-                    trip.TeamAssignments.Add(new TripTeamAssignment
+                    _context.TripTeamAssignments.Add(new TripTeamAssignment
                     {
                         TenantId = tenantId,
                         TripId = trip.Id,
@@ -826,7 +826,7 @@ public class TripsController : ControllerBase
                 var resource = await _context.Resources.FirstOrDefaultAsync(r => r.Id == rId && r.TenantId == tenantId);
                 if (resource != null)
                 {
-                    trip.ResourceAssignments.Add(new TripResourceAssignment
+                    _context.TripResourceAssignments.Add(new TripResourceAssignment
                     {
                         TenantId = tenantId,
                         TripId = trip.Id,
@@ -967,7 +967,7 @@ public class TripsController : ControllerBase
                 {
                     continue;
                 }
-                trip.RoutePoints.Add(new TripRoutePoint
+                _context.TripRoutePoints.Add(new TripRoutePoint
                 {
                     TenantId = tenantId,
                     TripId = trip.Id,
@@ -997,7 +997,7 @@ public class TripsController : ControllerBase
             trip.Days.Clear();
             foreach (var d in request.Days)
             {
-                trip.Days.Add(new TripItineraryDay
+                var newDay = new TripItineraryDay
                 {
                     Id = Guid.NewGuid(),
                     TenantId = tenantId,
@@ -1005,7 +1005,9 @@ public class TripsController : ControllerBase
                     DayNumber = d.DayNumber,
                     Title = string.IsNullOrWhiteSpace(d.Title) ? $"Day {d.DayNumber}" : d.Title,
                     DayDate = EnsureUtc((d.DayDate.HasValue && d.DayDate.Value != default) ? d.DayDate.Value : trip.StartDateTime.AddDays(d.DayNumber - 1))
-                });
+                };
+                _context.TripItineraryDays.Add(newDay);
+                trip.Days.Add(newDay);
             }
         }
 
@@ -1023,7 +1025,7 @@ public class TripsController : ControllerBase
 
                 Guid? dayId = trip.Days.FirstOrDefault(d => d.DayNumber == s.DayNumber)?.Id;
 
-                trip.Schedules.Add(new TripItinerarySchedule
+                _context.TripItinerarySchedules.Add(new TripItinerarySchedule
                 {
                     Id = Guid.NewGuid(),
                     TenantId = tenantId,
@@ -1056,7 +1058,7 @@ public class TripsController : ControllerBase
                 var member = await _context.Members.FirstOrDefaultAsync(m => m.Id == mId && m.TenantId == tenantId);
                 if (member != null)
                 {
-                    trip.TeamAssignments.Add(new TripTeamAssignment
+                    _context.TripTeamAssignments.Add(new TripTeamAssignment
                     {
                         TenantId = tenantId,
                         TripId = trip.Id,
@@ -1077,7 +1079,7 @@ public class TripsController : ControllerBase
                 var res = await _context.Resources.FirstOrDefaultAsync(r => r.Id == rId && r.TenantId == tenantId);
                 if (res != null)
                 {
-                    trip.ResourceAssignments.Add(new TripResourceAssignment
+                    _context.TripResourceAssignments.Add(new TripResourceAssignment
                     {
                         TenantId = tenantId,
                         TripId = trip.Id,
