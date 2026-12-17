@@ -43,7 +43,14 @@ public class PaymentsController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<List<PaymentDto>>> GetPayments([FromQuery] Guid? memberId, [FromQuery] Guid? tripId, [FromQuery] string? paymentType)
     {
-        var query = _context.Payments.AsQueryable();
+        var archivedTripIds = await _context.Trips
+            .Where(t => t.Status == TripStatus.Archived)
+            .Select(t => t.Id)
+            .ToListAsync();
+
+        var query = _context.Payments
+            .Where(p => !p.TripId.HasValue || !archivedTripIds.Contains(p.TripId.Value))
+            .AsQueryable();
 
         if (memberId.HasValue)
         {

@@ -365,6 +365,10 @@ import { ApiService } from '../../services/api.service';
       background: rgba(239, 68, 68, 0.1);
     }
 
+    .mobile-menu-btn {
+      display: none;
+    }
+
     @media (max-width: 1100px) {
       .navbar {
         height: auto;
@@ -477,10 +481,6 @@ import { ApiService } from '../../services/api.service';
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-    }
-
-    .mobile-menu-btn {
-      display: none;
     }
 
     .nav-superadmin {
