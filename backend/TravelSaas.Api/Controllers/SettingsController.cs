@@ -117,7 +117,7 @@ public class SettingsController : ControllerBase
             tenant.Slug
         );
 
-        var tenantDto = new TenantDto(tenant.Id, tenant.Name, tenant.Slug, tenant.LogoUrl);
+        var tenantDto = new TenantDto(tenant.Id, tenant.Name, tenant.Slug, tenant.LogoUrl, stored.PrimaryColor);
         return Ok(new OrganizationProfileResponse(profileDto, tenantDto));
     }
 

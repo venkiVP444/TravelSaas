@@ -29,7 +29,7 @@ export interface BookingPassengerForm {
   standalone: true,
   imports: [CommonModule, FormsModule, RouterModule],
   template: `
-    <div class="public-trip-page" *ngIf="trip(); else loadingOrNotFound">
+    <div class="public-trip-page" [style.--primary]="trip()?.primaryColor || '#ff4500'" *ngIf="trip(); else loadingOrNotFound">
       <!-- Public Brand Banner -->
       <header class="public-nav">
         <div class="nav-container">
@@ -1133,7 +1133,7 @@ export interface BookingPassengerForm {
       cursor: pointer;
     }
     .food-pill.active {
-      border-color: #ff4500;
+      border-color: var(--primary, #ff4500);
       background: rgba(255, 69, 0, 0.14);
       color: #fff;
     }
@@ -1918,6 +1918,9 @@ export class PublicTripComponent implements OnInit, OnDestroy {
       name: 'V4Journey',
       description: this.trip()?.name || 'Trip Booking',
       order_id: payment.externalReference,
+      theme: {
+        color: this.trip()?.primaryColor || '#ff4500'
+      },
       prefill: {
         name: customerName,
         email: customerEmail || undefined,

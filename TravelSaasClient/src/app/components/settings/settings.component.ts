@@ -1475,6 +1475,13 @@ export class SettingsComponent implements OnInit {
         if (slug) {
           this.publicCatalogUrl = `${window.location.origin}/public/${slug}`;
         }
+        if (res.primaryColor) {
+          this.prefsService.applyBrandColor(res.primaryColor);
+          const currentTenant = this.auth.currentTenant();
+          if (currentTenant && currentTenant.primaryColor !== res.primaryColor) {
+            this.auth.switchTenant({ ...currentTenant, primaryColor: res.primaryColor });
+          }
+        }
         this.cdr.markForCheck();
       },
       error: () => {
@@ -1597,8 +1604,13 @@ export class SettingsComponent implements OnInit {
         this.orgDirty = false;
         this.savingOrg.set(false);
         if (res?.tenant) {
-          this.auth.switchTenant(res.tenant);
+          this.auth.switchTenant({
+            ...res.tenant,
+            primaryColor: res.tenant.primaryColor || this.orgForm.primaryColor
+          });
         }
+        this.prefsService.applyBrandColor(this.orgForm.primaryColor);
+        this.prefsForm.accentColor = this.orgForm.primaryColor;
         this.toast.success('Organization profile saved.');
         this.cdr.markForCheck();
       },

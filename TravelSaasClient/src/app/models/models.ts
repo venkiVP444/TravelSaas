@@ -10,6 +10,7 @@ export interface Tenant {
   name: string;
   slug: string;
   logoUrl?: string;
+  primaryColor?: string;
 }
 
 export interface LoginResponse {
@@ -46,6 +47,7 @@ export interface TripListItem {
   isUnlimitedSeats?: boolean;
   allowTokenPayment?: boolean;
   tokenAmount?: number | null;
+  primaryColor?: string;
 }
 
 export interface TripDetail {
@@ -98,6 +100,7 @@ export interface TripDetail {
   routePoints?: TripRoutePoint[];
   allowTokenPayment?: boolean;
   tokenAmount?: number | null;
+  primaryColor?: string;
 }
 
 export interface TripRoutePoint {
@@ -434,6 +437,7 @@ export interface PublicTrip {
   routePoints?: PublicRoutePoint[];
   allowTokenPayment?: boolean;
   tokenAmount?: number | null;
+  primaryColor?: string;
 }
 
 export interface PublicRoutePoint {

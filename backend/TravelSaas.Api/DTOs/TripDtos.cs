@@ -21,7 +21,8 @@ public record TripListDto(
     string? PublicSlug,
     bool IsUnlimitedSeats = false,
     bool AllowTokenPayment = false,
-    decimal? TokenAmount = null
+    decimal? TokenAmount = null,
+    string? PrimaryColor = null
 );
 
 public record TripDetailDto(
@@ -73,7 +74,8 @@ public record TripDetailDto(
     bool IsUnlimitedSeats = false,
     List<TripRoutePointDto>? RoutePoints = null,
     bool AllowTokenPayment = false,
-    decimal? TokenAmount = null
+    decimal? TokenAmount = null,
+    string? PrimaryColor = null
 );
 
 public record TripRoutePointDto(
@@ -196,7 +198,8 @@ public record CreateTripRequest(
     bool IsUnlimitedSeats = false,
     List<CreateRoutePointRequest>? RoutePoints = null,
     bool AllowTokenPayment = false,
-    decimal? TokenAmount = null
+    decimal? TokenAmount = null,
+    string? PrimaryColor = null
 );
 
 public record CreateRoutePointRequest(
@@ -427,7 +430,8 @@ public record PublicTripDto(
     bool IsUnlimitedSeats = false,
     List<PublicRoutePointDto>? RoutePoints = null,
     bool AllowTokenPayment = false,
-    decimal? TokenAmount = null
+    decimal? TokenAmount = null,
+    string? PrimaryColor = null
 );
 
 public record PublicRoutePointDto(

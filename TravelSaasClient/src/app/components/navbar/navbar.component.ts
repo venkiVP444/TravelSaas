@@ -31,9 +31,9 @@ import { ApiService } from '../../services/api.service';
             />
             <ng-template #defaultLogoSvg>
               <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
-                <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="#FF4500" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M2 17L12 22L22 17" stroke="#FF4500" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M2 12L12 17L22 12" stroke="#FF4500" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M12 2L2 7L12 12L22 7L12 2Z" [attr.stroke]="auth.currentTenant()?.primaryColor || '#FF4500'" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M2 17L12 22L22 17" [attr.stroke]="auth.currentTenant()?.primaryColor || '#FF4500'" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M2 12L12 17L22 12" [attr.stroke]="auth.currentTenant()?.primaryColor || '#FF4500'" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
             </ng-template>
           </div>
@@ -461,7 +461,7 @@ import { ApiService } from '../../services/api.service';
     }
 
     .impersonation-bar {
-      background: linear-gradient(90deg, #ff4500, #d93800);
+      background: linear-gradient(90deg, var(--primary, #ff4500), #d93800);
       color: #fff;
       padding: 6px 20px;
       display: flex;

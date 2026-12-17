@@ -292,7 +292,7 @@ import { ToastService } from '../../services/toast.service';
   styles: [`
     .sa-page { max-width: 1360px; margin: 0 auto; padding: 28px 24px; color: #f4f4f8; }
     .sa-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
-    .sa-eyebrow { font-size: 11px; letter-spacing: 0.12em; color: #ff4500; font-weight: 700; }
+    .sa-eyebrow { font-size: 11px; letter-spacing: 0.12em; color: var(--primary, #ff4500); font-weight: 700; }
     .sa-header h1 { margin: 4px 0; font-size: 26px; font-weight: 700; }
     .sa-sub { margin: 0; color: #9ca3af; font-size: 14px; }
     .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
@@ -318,7 +318,7 @@ import { ToastService } from '../../services/toast.service';
     .st-trial { background: rgba(59, 130, 246, 0.15); color: #60a5fa; }
     .st-suspended { background: rgba(239, 68, 68, 0.15); color: #f87171; }
     .action-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-    .btn-primary { background: #ff4500; color: #fff; border: none; border-radius: 8px; padding: 9px 16px; font-weight: 600; cursor: pointer; }
+    .btn-primary { background: var(--primary, #ff4500); color: #fff; border: none; border-radius: 8px; padding: 9px 16px; font-weight: 600; cursor: pointer; }
     .btn-secondary { background: #232332; color: #e5e7eb; border: 1px solid #323246; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
     .btn-sm { background: #1e1e2b; color: #e5e7eb; border: 1px solid #2e2e40; border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
     .btn-impersonate { background: rgba(255, 69, 0, 0.15); border-color: rgba(255, 69, 0, 0.4); color: #ff7744; }

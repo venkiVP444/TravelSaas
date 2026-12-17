@@ -166,9 +166,17 @@ export class PreferencesService {
     }
     root.setAttribute('data-theme', resolved);
 
-    const accent = prefs.accentColor || '#ff4500';
+    const accent = this.auth.currentTenant()?.primaryColor || prefs.accentColor || '#ff4500';
+    this.applyBrandColor(accent);
+  }
+
+  applyBrandColor(hex?: string | null) {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    const accent = (hex || '#ff4500').trim() || '#ff4500';
     const rgb = this.hexToRgb(accent);
     root.style.setProperty('--primary', accent);
+    root.style.setProperty('--brand-color', accent);
     if (rgb) {
       const darker = `rgb(${Math.max(0, Math.round(rgb.r * 0.84))}, ${Math.max(0, Math.round(rgb.g * 0.84))}, ${Math.max(0, Math.round(rgb.b * 0.84))})`;
       root.style.setProperty('--primary-hover', darker);

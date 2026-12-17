@@ -68,7 +68,7 @@ public class AuthController : ControllerBase
 
         var token = _authService.GenerateJwtToken(user);
         var userDto = new UserDto(user.Id, user.Email, user.FullName, user.Role);
-        var tenantDto = new TenantDto(tenant.Id, tenant.Name, tenant.Slug, tenant.LogoUrl);
+        var tenantDto = new TenantDto(tenant.Id, tenant.Name, tenant.Slug, tenant.LogoUrl, ExtractPrimaryColor(tenant.ProfileJson));
 
         return Ok(new LoginResponse(token, userDto, tenantDto));
     }
@@ -232,7 +232,7 @@ public class AuthController : ControllerBase
         return Ok(new LoginResponse(
             token,
             new UserDto(user.Id, user.Email, user.FullName, user.Role),
-            new TenantDto(tenant.Id, tenant.Name, tenant.Slug, tenant.LogoUrl)));
+            new TenantDto(tenant.Id, tenant.Name, tenant.Slug, tenant.LogoUrl, ExtractPrimaryColor(tenant.ProfileJson))));
     }
 
     [AllowAnonymous]
@@ -295,7 +295,7 @@ public class AuthController : ControllerBase
         }
 
         var token = _authService.GenerateJwtToken(user);
-        return Ok(new LoginResponse(token, new UserDto(user.Id, user.Email, user.FullName, user.Role), new TenantDto(tenant.Id, tenant.Name, tenant.Slug, tenant.LogoUrl)));
+        return Ok(new LoginResponse(token, new UserDto(user.Id, user.Email, user.FullName, user.Role), new TenantDto(tenant.Id, tenant.Name, tenant.Slug, tenant.LogoUrl, ExtractPrimaryColor(tenant.ProfileJson))));
     }
 
     [Authorize(Policy = "AgencySettings")]
@@ -665,6 +665,22 @@ public class AuthController : ControllerBase
     {
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(token));
         return Convert.ToHexString(bytes).ToLowerInvariant();
+    }
+
+    private static string? ExtractPrimaryColor(string? profileJson)
+    {
+        if (string.IsNullOrWhiteSpace(profileJson)) return null;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(profileJson);
+            if (doc.RootElement.TryGetProperty("primaryColor", out var pc))
+            {
+                var val = pc.GetString();
+                return string.IsNullOrWhiteSpace(val) ? null : val.Trim();
+            }
+        }
+        catch { }
+        return null;
     }
 }
 

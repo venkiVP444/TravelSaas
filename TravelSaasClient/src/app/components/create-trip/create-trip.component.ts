@@ -344,7 +344,7 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
             <!-- Advance / Token Booking Option -->
             <div class="token-booking-box" style="margin-top: 14px; padding: 12px; background: rgba(255,69,0,0.06); border: 1px solid rgba(255,69,0,0.22); border-radius: 10px;">
               <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; font-weight:600; color:#f4f4f8;">
-                <input type="checkbox" [(ngModel)]="allowTokenPayment" style="width:16px; height:16px; accent-color:#ff4500;" />
+                <input type="checkbox" [(ngModel)]="allowTokenPayment" style="width:16px; height:16px; accent-color:var(--primary, #ff4500);" />
                 <span>Allow Advance / Token Booking</span>
               </label>
               <div *ngIf="allowTokenPayment" style="margin-top: 10px;">
@@ -1548,7 +1548,7 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
     }
 
     .btn-publish-orange {
-      background: #ff4500;
+      background: var(--primary, #ff4500);
       color: #fff;
       border: none;
       padding: 11px 24px;
@@ -1561,18 +1561,18 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
     }
 
     .btn-publish-orange:hover {
-      background: #e03d00;
+      background: var(--primary-hover, #e03d00);
       transform: translateY(-1px);
     }
 
     .day-card.cdk-drag-preview {
       box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
-      border-color: #ff4500;
+      border-color: var(--primary, #ff4500);
     }
 
     .day-card.cdk-drag-placeholder {
       opacity: 0.35;
-      border: 1px dashed #ff4500;
+      border: 1px dashed var(--primary, #ff4500);
     }
 
     .preview-thumb-placeholder {

@@ -179,6 +179,17 @@ public class PublicTripsController : ControllerBase
         }
 
         var tenant = await _context.Tenants.FirstOrDefaultAsync(t => t.Id == trip.TenantId);
+        string? primaryColor = null;
+        if (!string.IsNullOrWhiteSpace(tenant?.ProfileJson))
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(tenant.ProfileJson);
+                if (doc.RootElement.TryGetProperty("primaryColor", out var pc))
+                    primaryColor = pc.GetString();
+            }
+            catch { }
+        }
 
         var publicItinerary = trip.Schedules
             .OrderBy(s => s.DayNumber)
@@ -232,7 +243,8 @@ public class PublicTripsController : ControllerBase
             trip.IsUnlimitedSeats,
             routePoints,
             trip.AllowTokenPayment,
-            trip.TokenAmount
+            trip.TokenAmount,
+            primaryColor
         );
 
         return Ok(publicDto);

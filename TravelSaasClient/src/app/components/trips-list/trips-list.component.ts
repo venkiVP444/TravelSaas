@@ -365,6 +365,8 @@ import { QrModalComponent } from '../shared/qr-modal.component';
         [subtitle]="'Scan to browse all published trips'"
         [url]="storefrontUrl()"
         [agencyName]="auth.currentTenant()?.name || 'V4Journey'"
+        [logoUrl]="auth.currentTenant()?.logoUrl ? api.resolveAssetUrl(auth.currentTenant()?.logoUrl) : ''"
+        [brandColor]="auth.currentTenant()?.primaryColor || '#ff4500'"
         [fileName]="(auth.currentTenant()?.slug || 'agency') + '-catalog-qr'"
         (closed)="showStorefrontQr.set(false)"
       ></app-qr-modal>
@@ -417,8 +419,8 @@ import { QrModalComponent } from '../shared/qr-modal.component';
     }
 
     .btn-export {
-      border: 1px solid #ff4500;
-      color: #ff4500;
+      border: 1px solid var(--primary, #ff4500);
+      color: var(--primary, #ff4500);
       background: transparent;
       padding: 7px 16px;
       font-weight: 600;
@@ -434,7 +436,7 @@ import { QrModalComponent } from '../shared/qr-modal.component';
 
     .v-icon {
       font-weight: 900;
-      color: #ff4500;
+      color: var(--primary, #ff4500);
     }
 
     .layout-body {
@@ -841,7 +843,7 @@ import { QrModalComponent } from '../shared/qr-modal.component';
   `]
 })
 export class TripsListComponent implements OnInit {
-  private api = inject(ApiService);
+  api = inject(ApiService);
   auth = inject(AuthService);
   private toast = inject(ToastService);
   showStorefrontQr = signal(false);

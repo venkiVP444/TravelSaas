@@ -585,8 +585,8 @@ import { MemberItem, PaymentItem } from '../../models/models';
     }
 
     .btn-export {
-      border: 1px solid #ff4500;
-      color: #ff4500;
+      border: 1px solid var(--primary, #ff4500);
+      color: var(--primary, #ff4500);
       background: transparent;
       padding: 6px 14px;
       border-radius: var(--radius-sm);

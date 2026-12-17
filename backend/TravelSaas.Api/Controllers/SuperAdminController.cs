@@ -365,7 +365,7 @@ public class SuperAdminController : ControllerBase
         {
             token,
             user = new UserDto(targetUser.Id, targetUser.Email, targetUser.FullName, targetUser.Role),
-            tenant = new TenantDto(tenant.Id, tenant.Name, tenant.Slug, tenant.LogoUrl),
+            tenant = new TenantDto(tenant.Id, tenant.Name, tenant.Slug, tenant.LogoUrl, TryParseProfile(tenant.ProfileJson)?.PrimaryColor),
             impersonatedBy = actor
         });
     }

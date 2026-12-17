@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../services/api.service';
+import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
 import { TripDetail, MemberItem, ResourceItem, ResourceConflict, TripTraveller } from '../../models/models';
 import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
@@ -945,7 +946,9 @@ import {
         [title]="trip()?.name || 'Trip Booking Page'"
         [subtitle]="(trip()?.origin || '') + ' → ' + (trip()?.destination || '')"
         [url]="getPublicUrl()"
-        [agencyName]="'V4Journey'"
+        [agencyName]="auth.currentTenant()?.name || 'V4Journey'"
+        [logoUrl]="auth.currentTenant()?.logoUrl ? api.resolveAssetUrl(auth.currentTenant()?.logoUrl) : ''"
+        [brandColor]="auth.currentTenant()?.primaryColor || '#ff4500'"
         [fileName]="(trip()?.publicSlug || 'trip') + '-qr'"
         (closed)="showTripQr.set(false)"
       ></app-qr-modal>
@@ -1447,7 +1450,7 @@ import {
     .btn-link-danger { background: transparent; border: none; color: #f87171; font-size: 0.76rem; cursor: pointer; }
     .food-pill-row { display: flex; gap: 8px; }
     .food-btn { flex: 1; padding: 8px; border-radius: 8px; border: 1px solid #2c2c3f; background: #191924; color: #cbd5e1; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
-    .food-btn.active { border-color: #ff4500; background: rgba(255,69,0,0.15); color: #fff; }
+    .food-btn.active { border-color: var(--primary, #ff4500); background: rgba(255,69,0,0.15); color: #fff; }
     .traveller-balance-box { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 12px 14px; background: #12121a; border: 1px solid #28283a; border-radius: 10px; margin-top: 10px; font-size: 0.84rem; color: #cbd5e1; }
     .phone-input-group { display: flex; align-items: center; gap: 6px; }
     .country-select { width: 100px; flex-shrink: 0; background: #12121a; border: 1px solid #28283a; border-radius: 6px; padding: 8px 6px; color: #fff; font-size: 0.8rem; }
@@ -1739,10 +1742,11 @@ import {
   `]
 })
 export class TripDetailsComponent implements OnInit {
-  private api = inject(ApiService);
+  api = inject(ApiService);
   private toast = inject(ToastService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
+  auth = inject(AuthService);
   private cdr = inject(ChangeDetectorRef);
 
   trip = signal<TripDetail | null>(null);
