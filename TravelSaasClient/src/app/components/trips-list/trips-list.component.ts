@@ -431,7 +431,7 @@ import { QrModalComponent } from '../shared/qr-modal.component';
     }
 
     .btn-export:hover {
-      background: rgba(255, 69, 0, 0.1);
+      background: var(--primary-light, rgba(255, 69, 0, 0.1));
     }
 
     .v-icon {

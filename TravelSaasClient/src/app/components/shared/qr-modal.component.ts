@@ -54,7 +54,7 @@ import { ToastService } from '../../services/toast.service';
     .qr-dialog-header h3 { margin: 0; font-size: 17px; }
     .qr-dialog-header p { margin: 4px 0 0; font-size: 12px; color: #9ca3af; }
     .qr-close { background: none; border: none; color: #9ca3af; font-size: 18px; cursor: pointer; }
-    .qr-printable-card { background: #ffffff; color: #0d0d12; border-radius: 12px; border: 3px solid #ff4500; padding: 18px; text-align: center; }
+    .qr-printable-card { background: #ffffff; color: #0d0d12; border-radius: 12px; border: 3px solid var(--primary, #ff4500); padding: 18px; text-align: center; }
     .qr-brand-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px; }
     .qr-logo { width: 38px; height: 38px; border-radius: 8px; object-fit: cover; border: 1px solid #e5e7eb; }
     .qr-logo-fallback { width: 38px; height: 38px; border-radius: 8px; color: #fff; font-weight: 700; font-size: 18px; display: flex; align-items: center; justify-content: center; }
@@ -67,7 +67,7 @@ import { ToastService } from '../../services/toast.service';
     .qr-url-caption { margin-top: 10px; font-size: 10px; color: #4b5563; word-break: break-all; }
     .qr-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
     .btn-qr-secondary { background: #232332; color: #e5e7eb; border: 1px solid #323246; border-radius: 8px; padding: 9px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
-    .btn-qr-primary { background: #ff4500; color: #fff; border: none; border-radius: 8px; padding: 9px 16px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .btn-qr-primary { background: var(--primary, #ff4500); color: #fff; border: none; border-radius: 8px; padding: 9px 16px; font-size: 13px; font-weight: 600; cursor: pointer; }
     .btn-qr-primary:disabled { opacity: 0.5; cursor: not-allowed; }
   `]
 })

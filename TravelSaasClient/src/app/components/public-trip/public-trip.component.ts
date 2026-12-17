@@ -519,19 +519,19 @@ export interface BookingPassengerForm {
                 <button
                   type="button"
                   (click)="selectedPaymentType.set('Token')"
-                  [style.borderColor]="selectedPaymentType() === 'Token' ? '#ff4500' : '#2a2a38'"
-                  [style.background]="selectedPaymentType() === 'Token' ? 'rgba(255,69,0,0.12)' : '#12121a'"
+                  [style.borderColor]="selectedPaymentType() === 'Token' ? 'var(--primary, #ff4500)' : '#2a2a38'"
+                  [style.background]="selectedPaymentType() === 'Token' ? 'var(--primary-light, rgba(255,69,0,0.12))' : '#12121a'"
                   style="padding: 12px; border: 1.5px solid; border-radius: 10px; text-align: left; cursor: pointer; color: #fff;"
                 >
-                  <div style="font-size:12px; color:#ff7744; font-weight:700;">Pay Token Advance</div>
+                  <div style="font-size:12px; color:var(--primary, #ff4500); font-weight:700;">Pay Token Advance</div>
                   <div style="font-size:17px; font-weight:700; margin-top:2px;">₹{{ tokenTotalComputed() | number }}</div>
                   <div style="font-size:11px; color:#9ca3af; margin-top:2px;">Balance ₹{{ remainingBalanceComputed() | number }} due later</div>
                 </button>
                 <button
                   type="button"
                   (click)="selectedPaymentType.set('Full')"
-                  [style.borderColor]="selectedPaymentType() === 'Full' ? '#ff4500' : '#2a2a38'"
-                  [style.background]="selectedPaymentType() === 'Full' ? 'rgba(255,69,0,0.12)' : '#12121a'"
+                  [style.borderColor]="selectedPaymentType() === 'Full' ? 'var(--primary, #ff4500)' : '#2a2a38'"
+                  [style.background]="selectedPaymentType() === 'Full' ? 'var(--primary-light, rgba(255,69,0,0.12))' : '#12121a'"
                   style="padding: 12px; border: 1.5px solid; border-radius: 10px; text-align: left; cursor: pointer; color: #fff;"
                 >
                   <div style="font-size:12px; color:#4ade80; font-weight:700;">Pay Full Amount</div>
@@ -1134,7 +1134,7 @@ export interface BookingPassengerForm {
     }
     .food-pill.active {
       border-color: var(--primary, #ff4500);
-      background: rgba(255, 69, 0, 0.14);
+      background: var(--primary-light, rgba(255, 69, 0, 0.14));
       color: #fff;
     }
 
@@ -1225,7 +1225,7 @@ export interface BookingPassengerForm {
       margin-bottom: 10px;
     }
     .day-group-date { font-size: 0.8rem; color: #94a3b8; }
-    .day-sub-list { display: flex; flex-direction: column; gap: 8px; padding-left: 8px; border-left: 2px solid rgba(255, 69, 0, 0.35); }
+    .day-sub-list { display: flex; flex-direction: column; gap: 8px; padding-left: 8px; border-left: 2px solid color-mix(in srgb, var(--primary, #ff4500) 35%, transparent); }
     .pax-age-pill { font-size: 0.72rem; color: #34d399; background: rgba(16, 185, 129, 0.12); padding: 2px 8px; border-radius: 999px; font-weight: 600; }
     .bm-field.has-error input, .bm-field.has-error select { border-color: #ef4444 !important; }
     .phone-input-group { display: flex; align-items: center; gap: 6px; }

@@ -484,7 +484,7 @@ import { ApiService } from '../../services/api.service';
     }
 
     .nav-superadmin {
-      color: #ff7744 !important;
+      color: var(--primary, #ff4500) !important;
       font-weight: 600;
     }
   `]

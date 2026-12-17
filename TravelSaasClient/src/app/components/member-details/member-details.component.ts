@@ -595,7 +595,7 @@ import { MemberItem, PaymentItem } from '../../models/models';
     }
 
     .btn-export:hover {
-      background: rgba(255, 69, 0, 0.1);
+      background: var(--primary-light, rgba(255, 69, 0, 0.1));
     }
 
     .figma-table {

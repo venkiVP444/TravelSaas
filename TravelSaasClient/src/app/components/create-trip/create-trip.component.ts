@@ -342,7 +342,7 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
             </div>
 
             <!-- Advance / Token Booking Option -->
-            <div class="token-booking-box" style="margin-top: 14px; padding: 12px; background: rgba(255,69,0,0.06); border: 1px solid rgba(255,69,0,0.22); border-radius: 10px;">
+            <div class="token-booking-box" style="margin-top: 14px; padding: 12px; background: var(--primary-light, rgba(255,69,0,0.08)); border: 1px solid color-mix(in srgb, var(--primary, #ff4500) 25%, transparent); border-radius: 10px;">
               <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; font-weight:600; color:#f4f4f8;">
                 <input type="checkbox" [(ngModel)]="allowTokenPayment" style="width:16px; height:16px; accent-color:var(--primary, #ff4500);" />
                 <span>Allow Advance / Token Booking</span>
@@ -1111,7 +1111,7 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
 
     .icon-box-btn.icon-add:hover {
       background: var(--primary-light, rgba(255, 69, 0, 0.12));
-      border-color: rgba(255, 69, 0, 0.4);
+      border-color: color-mix(in srgb, var(--primary, #ff4500) 40%, transparent);
     }
 
     /* Drag & Drop Schedule List */
@@ -1451,9 +1451,9 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
     }
 
     .day-chip {
-      background: rgba(255, 69, 0, 0.14);
-      border: 1px solid rgba(255, 69, 0, 0.35);
-      color: #ff6b35;
+      background: var(--primary-light, rgba(255, 69, 0, 0.14));
+      border: 1px solid color-mix(in srgb, var(--primary, #ff4500) 35%, transparent);
+      color: var(--primary, #ff4500);
       padding: 4px 10px;
       border-radius: 999px;
       font-size: 0.76rem;
@@ -1556,7 +1556,7 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
       font-weight: 700;
       font-size: 0.92rem;
       cursor: pointer;
-      box-shadow: 0 6px 20px rgba(255, 69, 0, 0.3);
+      box-shadow: 0 6px 20px var(--primary-glow, rgba(255, 69, 0, 0.3));
       transition: background 0.15s, transform 0.15s;
     }
 

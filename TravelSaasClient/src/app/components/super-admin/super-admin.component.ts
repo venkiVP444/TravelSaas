@@ -312,7 +312,7 @@ import { ToastService } from '../../services/toast.service';
     .agency-name { font-weight: 600; color: #fff; }
     .agency-slug { font-size: 12px; color: #8b8fa3; }
     .billing-note { font-size: 11px; color: #9ca3af; margin-top: 4px; }
-    .plan-pill { background: rgba(255, 69, 0, 0.14); color: #ff7744; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .plan-pill { background: var(--primary-light, rgba(255, 69, 0, 0.14)); color: var(--primary, #ff4500); padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
     .status-badge { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
     .st-active { background: rgba(34, 197, 94, 0.15); color: #4ade80; }
     .st-trial { background: rgba(59, 130, 246, 0.15); color: #60a5fa; }
@@ -321,7 +321,7 @@ import { ToastService } from '../../services/toast.service';
     .btn-primary { background: var(--primary, #ff4500); color: #fff; border: none; border-radius: 8px; padding: 9px 16px; font-weight: 600; cursor: pointer; }
     .btn-secondary { background: #232332; color: #e5e7eb; border: 1px solid #323246; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
     .btn-sm { background: #1e1e2b; color: #e5e7eb; border: 1px solid #2e2e40; border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
-    .btn-impersonate { background: rgba(255, 69, 0, 0.15); border-color: rgba(255, 69, 0, 0.4); color: #ff7744; }
+    .btn-impersonate { background: var(--primary-light, rgba(255, 69, 0, 0.15)); border-color: color-mix(in srgb, var(--primary, #ff4500) 40%, transparent); color: var(--primary, #ff4500); }
     .btn-sm:disabled { opacity: 0.4; cursor: not-allowed; }
     .state-box { padding: 28px; text-align: center; color: #9ca3af; }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); display: flex; align-items: center; justify-content: center; z-index: 900; padding: 16px; }

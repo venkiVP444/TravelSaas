@@ -127,7 +127,7 @@ interface OrgProfileForm {
                   <span class="err-text" *ngIf="orgErrors['businessEmail']">{{ orgErrors['businessEmail'] }}</span>
                 </div>
 
-                <div class="form-field" style="grid-column: 1 / -1; margin-top: 6px; padding: 12px; background: rgba(255,69,0,0.06); border: 1px solid rgba(255,69,0,0.2); border-radius: 10px;" *ngIf="publicCatalogUrl">
+                <div class="form-field" style="grid-column: 1 / -1; margin-top: 6px; padding: 12px; background: var(--primary-light, rgba(255,69,0,0.08)); border: 1px solid color-mix(in srgb, var(--primary, #ff4500) 25%, transparent); border-radius: 10px;" *ngIf="publicCatalogUrl">
                   <label>Public Catalog Storefront URL (Share on Instagram / Google / WhatsApp)</label>
                   <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:4px;">
                     <input type="text" [value]="publicCatalogUrl" readonly style="flex:1; min-width:220px;" />

@@ -1107,7 +1107,7 @@ import {
 
     .eye-btn:hover {
       color: var(--primary);
-      background: rgba(255, 69, 0, 0.08);
+      background: var(--primary-light, rgba(255, 69, 0, 0.08));
     }
 
     .fin-amount {
@@ -1493,7 +1493,7 @@ import {
       height: 26px;
       border-radius: 6px;
       border: 1px solid var(--border-color, #2a2a3e);
-      background: rgba(255, 69, 0, 0.08);
+      background: var(--primary-light, rgba(255, 69, 0, 0.08));
       color: var(--primary, #ff4500);
       display: inline-flex;
       align-items: center;
@@ -1542,7 +1542,7 @@ import {
     }
 
     .main-traveller-row.expanded-row {
-      background: rgba(255, 69, 0, 0.04);
+      background: var(--primary-light, rgba(255, 69, 0, 0.04));
     }
 
     .traveller-name-stack {
@@ -1562,7 +1562,7 @@ import {
     }
 
     .sub-traveller-child-row:hover {
-      background: rgba(255, 69, 0, 0.04);
+      background: var(--primary-light, rgba(255, 69, 0, 0.04));
     }
 
     .sub-traveller-child-row td {

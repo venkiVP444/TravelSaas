@@ -399,7 +399,7 @@ import { environment } from '../../../environments/environment';
     }
 
     .dev-otp-box {
-      background: rgba(255, 69, 0, 0.1);
+      background: var(--primary-light, rgba(255, 69, 0, 0.1));
       border: 1px dashed var(--primary);
       color: #ffb199;
       padding: 8px 12px;

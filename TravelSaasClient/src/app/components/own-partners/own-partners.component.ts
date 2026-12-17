@@ -390,9 +390,9 @@ import { ValidDateDirective } from '../../directives/valid-date.directive';
     }
 
     .type-pill-btn.active {
-      background: #3a1510;
-      color: var(--primary);
-      border: 1px solid rgba(255, 69, 0, 0.4);
+      background: var(--primary-light, rgba(255, 69, 0, 0.14));
+      color: var(--primary, #ff4500);
+      border: 1px solid color-mix(in srgb, var(--primary, #ff4500) 40%, transparent);
     }
 
     .type-pill-btn:hover:not(.active) {
