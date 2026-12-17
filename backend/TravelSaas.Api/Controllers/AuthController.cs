@@ -55,9 +55,15 @@ public class AuthController : ControllerBase
         }
 
         var tenant = await _context.Tenants.FirstOrDefaultAsync(t => t.Id == user.TenantId);
-        if (tenant == null || !tenant.IsActive)
+        if (tenant == null)
         {
             return Unauthorized(new { message = "Tenant is deactivated or not found." });
+        }
+        if ((!tenant.IsActive || string.Equals(tenant.Status, "Suspended", StringComparison.OrdinalIgnoreCase)) &&
+            !string.Equals(user.Role, "SuperAdmin", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(user.Role, "PlatformAdmin", StringComparison.OrdinalIgnoreCase))
+        {
+            return Unauthorized(new { message = "Organization account is suspended. Please contact V4Journey support." });
         }
 
         var token = _authService.GenerateJwtToken(user);

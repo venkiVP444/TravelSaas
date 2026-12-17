@@ -2386,7 +2386,12 @@ export class TripDetailsComponent implements OnInit {
       next: () => {
         this.toast.success('Team member assigned.');
         this.showTeamModal = false;
+        this.cdr.markForCheck();
         this.loadTrip(t.id);
+      },
+      error: err => {
+        this.toast.error(err?.error?.message || 'Failed to assign team member.');
+        this.cdr.markForCheck();
       }
     });
   }
@@ -2410,9 +2415,16 @@ export class TripDetailsComponent implements OnInit {
     this.resourceTimeString = '09:00';
     this.resourceNotes = '';
     this.resourceConflict = null;
-    this.api.getResources({ pageSize: 100 }).subscribe(res => {
-      this.availableResources = res.items;
-      this.showResourceModal = true;
+    this.api.getResources({ pageSize: 100 }).subscribe({
+      next: res => {
+        this.availableResources = res.items || [];
+        this.showResourceModal = true;
+        this.cdr.markForCheck();
+      },
+      error: err => {
+        this.toast.error(err?.error?.message || 'Failed to load resources.');
+        this.cdr.markForCheck();
+      }
     });
   }
 
@@ -2421,7 +2433,10 @@ export class TripDetailsComponent implements OnInit {
     this.resourceConflict = null;
     if (!t || !this.selectedResourceId) return;
     this.api.checkResourceConflict(t.id, this.selectedResourceId).subscribe({
-      next: res => this.resourceConflict = res
+      next: res => {
+        this.resourceConflict = res;
+        this.cdr.markForCheck();
+      }
     });
   }
 
@@ -2440,7 +2455,12 @@ export class TripDetailsComponent implements OnInit {
       next: () => {
         this.toast.success('Resource allocated to trip.');
         this.showResourceModal = false;
+        this.cdr.markForCheck();
         this.loadTrip(t.id);
+      },
+      error: err => {
+        this.toast.error(err?.error?.message || 'Failed to allocate resource.');
+        this.cdr.markForCheck();
       }
     });
   }

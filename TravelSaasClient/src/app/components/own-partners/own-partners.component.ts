@@ -798,7 +798,10 @@ export class OwnPartnersComponent implements OnInit {
   }
 
   selectType(key: string) {
+    if (this.selectedTypeKey() === key) return;
     this.selectedTypeKey.set(key);
+    this.resources.set([]);
+    this.loading.set(true);
     this.currentPage.set(1);
     this.loadResources();
   }

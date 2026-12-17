@@ -19,7 +19,7 @@ import { MemberItem, PaymentItem } from '../../models/models';
           <div>
             <div class="title-with-pill">
               <h1 class="page-title">Member Details</h1>
-              <span class="contract-pill">● Contract Ends In 14 Months</span>
+              <span class="contract-pill" *ngIf="member()?.workEndDate">● Contract Active</span>
             </div>
             <p class="page-subtitle">Here you can manage all your team members</p>
           </div>
@@ -124,10 +124,13 @@ import { MemberItem, PaymentItem } from '../../models/models';
           <!-- Attachments -->
           <div class="attachments-box">
             <span class="i-lbl">Attachments</span>
-            <div class="attachment-file" (click)="viewAttachment()">
+            <div class="attachment-file" *ngIf="member()?.documentUrl; else noAttachments" (click)="viewAttachment()">
               <span class="file-icon">📄</span>
-              <span class="file-name">{{ member()?.documentUrl ? 'Aadhaar-Document.pdf' : 'Aadhaar Card-rahul.jpg' }}</span>
+              <span class="file-name">Aadhaar-Document.pdf</span>
             </div>
+            <ng-template #noAttachments>
+              <span class="i-val" style="color:#8b8fa3;font-size:12px;">No documents uploaded</span>
+            </ng-template>
           </div>
         </div>
 
@@ -142,12 +145,12 @@ import { MemberItem, PaymentItem } from '../../models/models';
 
             <div class="stat-card">
               <span class="s-lbl">Earnings</span>
-              <strong class="s-val text-success">Rs.{{ member()?.totalEarnings | number }}</strong>
+              <strong class="s-val text-success">₹{{ member()?.totalEarnings | number }}</strong>
             </div>
 
             <div class="stat-card">
               <span class="s-lbl">Balance</span>
-              <strong class="s-val text-warning">Rs.{{ member()?.totalBalance | number }}</strong>
+              <strong class="s-val text-warning">₹{{ member()?.totalBalance | number }}</strong>
             </div>
           </div>
 

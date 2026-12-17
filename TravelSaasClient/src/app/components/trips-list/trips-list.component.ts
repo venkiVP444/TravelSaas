@@ -20,7 +20,8 @@ import { ValidDateDirective } from '../../directives/valid-date.directive';
         <div class="list-header">
           <div>
             <h1 class="title">Trips List</h1>
-            <p class="subtitle">{{ totalCount() }} trips are created by this year</p>
+            <p class="subtitle" *ngIf="loading()">Loading trips...</p>
+            <p class="subtitle" *ngIf="!loading()">{{ totalCount() }} trips found</p>
           </div>
           <div class="header-actions">
             <ng-container *ngIf="selectedTripIds.size > 0">
@@ -1183,7 +1184,20 @@ export class TripsListComponent implements OnInit {
   }
 
   exportTrips() {
-    window.open(this.api.getTripsExportUrl(), '_blank');
+    this.api.exportTripsCsv().subscribe({
+      next: (blob: Blob) => {
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `trips_export_${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.URL.revokeObjectURL(url);
+        this.toast.success('Trips CSV exported.');
+      },
+      error: (err) => this.toast.error(err?.error?.message || 'Failed to export trips CSV.')
+    });
   }
 
   // Row selection

@@ -630,12 +630,12 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
                 <span>{{ duration }}</span>
               </div>
               <div class="preview-price-row">
-                <span class="text-success">/Adult - Rs.{{ adultPrice | number }}</span>
-                <span class="text-success">/Child - Rs.{{ childPrice | number }}</span>
+                <span class="text-success">/Adult - ₹{{ adultPrice | number }}</span>
+                <span class="text-success">/Child - ₹{{ childPrice | number }}</span>
               </div>
               <div class="preview-facts">
                 <div>🚌 {{ pickupDrop }}</div>
-                <div>💺 {{ isUnlimitedSeats ? 'Unlimited Seats' : (totalSeats + ' Seats') }}</div>
+                <div>💺 {{ isUnlimitedSeats ? 'Unlimited Seats' : ((totalSeats || 0) + ' Seats') }}</div>
                 <div>🍽️ {{ foodInfo }}</div>
               </div>
               <p class="preview-desc" *ngIf="description">{{ description }}</p>
@@ -1856,9 +1856,9 @@ export class CreateTripComponent implements OnInit {
           this.origin = trip.origin;
           this.destination = trip.destination;
           this.via = trip.via || '';
-          this.startDateTime = trip.startDateTime.substring(0, 16);
-          this.endDateTime = trip.endDateTime.substring(0, 16);
-          this.lastBookingDate = trip.lastBookingDate ? trip.lastBookingDate.substring(0, 10) : trip.startDateTime.substring(0, 10);
+          this.startDateTime = this.formatIsoToLocalDateTime(trip.startDateTime);
+          this.endDateTime = this.formatIsoToLocalDateTime(trip.endDateTime);
+          this.lastBookingDate = trip.lastBookingDate ? this.formatIsoToLocalDate(trip.lastBookingDate) : this.startDateTime.substring(0, 10);
           this.duration = trip.duration;
           this.totalSeats = trip.totalSeats;
           this.isUnlimitedSeats = !!trip.isUnlimitedSeats;
@@ -2025,6 +2025,28 @@ export class CreateTripComponent implements OnInit {
         }
       }
     }
+  }
+
+  private formatIsoToLocalDateTime(iso: string): string {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso.substring(0, 16);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const min = String(d.getMinutes()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+  }
+
+  private formatIsoToLocalDate(iso: string): string {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso.substring(0, 10);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
   }
 
   private validateAllDatesBeforeSubmit(): boolean {
@@ -2698,8 +2720,9 @@ export class CreateTripComponent implements OnInit {
                     this.showPublishSuccessModal = true;
                     this.cdr.markForCheck();
                   },
-                  error: () => {
+                  error: err => {
                     this.publishing = false;
+                    this.toast.error(err?.error?.message || 'Failed to publish trip.');
                     this.cdr.markForCheck();
                   }
                 });
@@ -2708,8 +2731,9 @@ export class CreateTripComponent implements OnInit {
               this.router.navigate(['/trips', this.editTripId]);
             }
           },
-          error: () => {
+          error: err => {
             this.publishing = false;
+            this.toast.error(err?.error?.message || 'Failed to update trip.');
             this.cdr.markForCheck();
           }
         });

@@ -25,6 +25,7 @@ builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+        options.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
     });
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient();
@@ -155,6 +156,26 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateLifetime = true,
             ClockSkew = TimeSpan.Zero
         };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async ctx =>
+            {
+                if (ctx.Principal?.IsInRole("SuperAdmin") == true || ctx.Principal?.IsInRole("PlatformAdmin") == true)
+                {
+                    return;
+                }
+                var tenantClaim = ctx.Principal?.FindFirst("TenantId")?.Value;
+                if (Guid.TryParse(tenantClaim, out var tenantId))
+                {
+                    var db = ctx.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                    var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tenantId);
+                    if (tenant == null || !tenant.IsActive || string.Equals(tenant.Status, "Suspended", StringComparison.OrdinalIgnoreCase))
+                    {
+                        ctx.Fail("Organization account is suspended or inactive.");
+                    }
+                }
+            }
+        };
     });
 
 builder.Services.AddAuthorization(options =>
@@ -165,9 +186,15 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("AgencyWrite", policy =>
         policy.RequireAuthenticatedUser()
               .RequireRole("Owner", "Admin", "Manager", "Staff", "SuperAdmin", "PlatformAdmin"));
+    options.AddPolicy("AgencyManage", policy =>
+        policy.RequireAuthenticatedUser()
+              .RequireRole("Owner", "Admin", "Manager", "SuperAdmin", "PlatformAdmin"));
     options.AddPolicy("AgencySettings", policy =>
         policy.RequireAuthenticatedUser()
               .RequireRole("Owner", "Admin", "SuperAdmin", "PlatformAdmin"));
+    options.AddPolicy("SuperAdminOnly", policy =>
+        policy.RequireAuthenticatedUser()
+              .RequireRole("SuperAdmin", "PlatformAdmin"));
 });
 
 // 8. CORS Configuration
@@ -303,6 +330,29 @@ using (var scope = app.Services.CreateScope())
         else
         {
             logger.LogInformation("Production environment active: Demo seed accounts omitted to protect production data.");
+        }
+
+        // Ensure a SuperAdmin account exists for platform management
+        var superAdminEmail = (builder.Configuration["SuperAdmin:Email"] ?? "superadmin@v4journey.com").Trim().ToLowerInvariant();
+        var superAdminPassword = builder.Configuration["SuperAdmin:Password"] ?? "SuperAdmin@123";
+        var hasSuperAdmin = await context.Users.IgnoreQueryFilters()
+            .AnyAsync(u => u.Role == "SuperAdmin" || u.Email.ToLower() == superAdminEmail);
+        if (!hasSuperAdmin && await context.Tenants.AnyAsync())
+        {
+            var rootTenantId = await context.Tenants.OrderBy(t => t.CreatedAt).Select(t => t.Id).FirstAsync();
+            context.Users.Add(new TravelSaas.Api.Domain.Entities.User
+            {
+                Id = Guid.NewGuid(),
+                TenantId = rootTenantId,
+                Email = superAdminEmail,
+                PasswordHash = authService.HashPassword(superAdminPassword),
+                FullName = "V4Journey Platform SuperAdmin",
+                Role = "SuperAdmin",
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            });
+            await context.SaveChangesAsync();
+            logger.LogInformation("Bootstrapped SuperAdmin account ({Email}).", superAdminEmail);
         }
     }
     catch (Exception ex)

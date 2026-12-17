@@ -195,7 +195,7 @@ public class MembersController : ControllerBase
         _context.ActivityLogs.Add(new ActivityLog
         {
             TenantId = tenantId,
-            UserName = "Current User",
+            UserName = User.FindFirst("FullName")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? "System",
             Action = "Create",
             EntityType = "Member",
             EntityId = member.Id,
@@ -255,7 +255,7 @@ public class MembersController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Policy = "AgencyWrite")]
+    [Authorize(Policy = "AgencyManage")]
     public async Task<ActionResult> DeleteMember(Guid id)
     {
         var member = await _context.Members.FirstOrDefaultAsync(m => m.Id == id);

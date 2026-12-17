@@ -5,6 +5,7 @@ import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 import { PreferencesService } from '../../services/preferences.service';
 import { ToastService } from '../../services/toast.service';
+import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-login',
@@ -181,8 +182,8 @@ import { ToastService } from '../../services/toast.service';
           </div>
         </form>
 
-        <!-- Quick Demo Profiles for Instant Evaluation -->
-        <div class="quick-profiles" *ngIf="mode() === 'login'">
+        <!-- Quick Demo Profiles for Instant Evaluation (Dev only) -->
+        <div class="quick-profiles" *ngIf="!isProduction && mode() === 'login'">
           <span class="quick-lbl">Quick Demo Accounts:</span>
           <div class="profiles-row">
             <button class="btn-profile" (click)="fillCredentials('admin@v4journey.com', 'Admin@123')">
@@ -455,11 +456,12 @@ export class LoginComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private toast = inject(ToastService);
 
+  isProduction = environment.production;
   mode = signal<'login' | 'register' | 'verify-otp'>('login');
   showLoginPassword = signal(false);
   showRegPassword = signal(false);
-  email = 'admin@v4journey.com';
-  password = 'Admin@123';
+  email = environment.production ? '' : 'admin@v4journey.com';
+  password = environment.production ? '' : 'Admin@123';
   loading = signal(false);
   errorMessage = signal<string | null>(null);
 

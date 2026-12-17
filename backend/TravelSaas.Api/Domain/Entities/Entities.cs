@@ -15,6 +15,9 @@ public class Tenant
     public string? LogoUrl { get; set; }
     public string? ProfileJson { get; set; }
     public bool IsActive { get; set; } = true;
+    public string Status { get; set; } = "Active"; // Active, Suspended, Trial
+    public string PlanName { get; set; } = "Standard";
+    public string? BillingNotes { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 

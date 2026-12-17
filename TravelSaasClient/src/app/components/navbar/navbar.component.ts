@@ -1,6 +1,7 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { RouterModule, Router, NavigationEnd } from '@angular/router';
+import { filter } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
 import { ApiService } from '../../services/api.service';
 
@@ -9,8 +10,15 @@ import { ApiService } from '../../services/api.service';
   standalone: true,
   imports: [CommonModule, RouterModule],
   template: `
+    <div class="impersonation-bar" *ngIf="auth.isImpersonating()">
+      <span>Viewing agency workspace: <strong>{{ auth.currentTenant()?.name }}</strong> ({{ auth.currentUser()?.role }})</span>
+      <button class="btn-exit-impersonate" (click)="auth.exitImpersonation()">Exit Impersonation → SuperAdmin</button>
+    </div>
     <header class="navbar">
       <div class="nav-left">
+        <button *ngIf="auth.currentUser()" class="mobile-menu-btn" (click)="mobileMenuOpen.set(!mobileMenuOpen())" aria-label="Toggle Menu">
+          ☰
+        </button>
         <!-- Brand Logo (uploaded org logo if set, else V4Journey mark) -->
         <a [routerLink]="auth.currentUser() ? '/dashboard' : '/login'" class="brand-logo">
           <div class="logo-mark">
@@ -36,20 +44,21 @@ import { ApiService } from '../../services/api.service';
         </a>
 
         <!-- Main Navigation Items (Hidden on Sign In / Sign Up) -->
-        <nav class="nav-links" *ngIf="auth.currentUser()">
-          <a routerLink="/dashboard" routerLinkActive="active" class="nav-link">Dashboard</a>
-          <a routerLink="/trips" routerLinkActive="active" class="nav-link">Trip Management</a>
-          <a routerLink="/resources" routerLinkActive="active" class="nav-link">Own & Partners</a>
-          <a routerLink="/team" routerLinkActive="active" class="nav-link">Team Members</a>
-          <a routerLink="/payments" routerLinkActive="active" class="nav-link">Payments</a>
-          <a routerLink="/settings" routerLinkActive="active" class="nav-link">Settings</a>
+        <nav class="nav-links" [class.mobile-open]="mobileMenuOpen()" *ngIf="auth.currentUser()">
+          <a routerLink="/dashboard" routerLinkActive="active" (click)="mobileMenuOpen.set(false)" class="nav-link">Dashboard</a>
+          <a routerLink="/trips" routerLinkActive="active" (click)="mobileMenuOpen.set(false)" class="nav-link">Trip Management</a>
+          <a routerLink="/resources" routerLinkActive="active" (click)="mobileMenuOpen.set(false)" class="nav-link">Own & Partners</a>
+          <a routerLink="/team" routerLinkActive="active" (click)="mobileMenuOpen.set(false)" class="nav-link">Team Members</a>
+          <a routerLink="/payments" routerLinkActive="active" (click)="mobileMenuOpen.set(false)" class="nav-link">Payments</a>
+          <a *ngIf="auth.canAccessSettings()" routerLink="/settings" routerLinkActive="active" (click)="mobileMenuOpen.set(false)" class="nav-link">Settings</a>
+          <a *ngIf="auth.isSuperAdmin()" routerLink="/superadmin" routerLinkActive="active" (click)="mobileMenuOpen.set(false)" class="nav-link nav-superadmin">SuperAdmin</a>
         </nav>
       </div>
 
       <!-- Action items on the right (Logged In) -->
       <div class="nav-right" *ngIf="auth.currentUser(); else guestAuthActions">
         <!-- Quick Create Dropdown Menu -->
-        <div class="create-dropdown-wrapper">
+        <div class="create-dropdown-wrapper" *ngIf="auth.canWrite()">
           <button class="btn-create" (click)="toggleCreateMenu()">
             <span>+ Create</span>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -378,13 +387,28 @@ import { ApiService } from '../../services/api.service';
       }
 
       .nav-links {
+        display: none;
         width: 100%;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        flex-wrap: nowrap;
+        flex-direction: column;
         gap: 4px;
-        padding-bottom: 4px;
-        scrollbar-width: none;
+        padding: 8px 0;
+      }
+
+      .nav-links.mobile-open {
+        display: flex;
+      }
+
+      .mobile-menu-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: #1a1a24;
+        border: 1px solid #2a2a3a;
+        color: #fff;
+        border-radius: 8px;
+        padding: 6px 10px;
+        font-size: 16px;
+        cursor: pointer;
       }
 
       .nav-links::-webkit-scrollbar {
@@ -431,14 +455,56 @@ import { ApiService } from '../../services/api.service';
         font-size: 1rem;
       }
     }
+
+    .impersonation-bar {
+      background: linear-gradient(90deg, #ff4500, #d93800);
+      color: #fff;
+      padding: 6px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn-exit-impersonate {
+      background: #111117;
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.25);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .mobile-menu-btn {
+      display: none;
+    }
+
+    .nav-superadmin {
+      color: #ff7744 !important;
+      font-weight: 600;
+    }
   `]
 })
-export class NavbarComponent {
+export class NavbarComponent implements OnInit {
   auth = inject(AuthService);
   api = inject(ApiService);
+  private router = inject(Router);
   showCreateMenu = signal(false);
   showUserMenu = signal(false);
+  mobileMenuOpen = signal(false);
   failedLogoUrl = signal<string | null>(null);
+
+  ngOnInit() {
+    this.router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(() => {
+      this.showCreateMenu.set(false);
+      this.showUserMenu.set(false);
+      this.mobileMenuOpen.set(false);
+    });
+  }
 
   get effectiveLogoUrl(): string {
     if (!this.auth.currentUser()) return '';

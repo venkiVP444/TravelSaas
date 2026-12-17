@@ -228,7 +228,7 @@ public class ResourcesController : ControllerBase
         _context.ActivityLogs.Add(new ActivityLog
         {
             TenantId = tenantId,
-            UserName = "Current User",
+            UserName = User.FindFirst("FullName")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? "System",
             Action = "Create",
             EntityType = "Resource",
             EntityId = resource.Id,
@@ -274,7 +274,7 @@ public class ResourcesController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Policy = "AgencyWrite")]
+    [Authorize(Policy = "AgencyManage")]
     public async Task<ActionResult> DeleteResource(Guid id)
     {
         var resource = await _context.Resources.FirstOrDefaultAsync(r => r.Id == id);

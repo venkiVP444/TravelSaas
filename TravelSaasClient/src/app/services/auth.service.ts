@@ -15,9 +15,11 @@ export class AuthService {
   private readonly TOKEN_KEY = 'v4journey_token';
   private readonly USER_KEY = 'v4journey_user';
   private readonly TENANT_KEY = 'v4journey_tenant';
+  private readonly IMPERSONATE_RESTORE_KEY = 'v4journey_superadmin_restore';
 
   currentUser = signal<User | null>(this.getStoredUser());
   currentTenant = signal<Tenant | null>(this.getStoredTenant());
+  isImpersonating = signal<boolean>(!!localStorage.getItem('v4journey_superadmin_restore'));
 
   private readonly authUrl = `${environment.apiUrl}/auth`;
 
@@ -135,10 +137,68 @@ export class AuthService {
     );
   }
 
+  userRole(): string {
+    return (this.currentUser()?.role || '').trim();
+  }
+
+  isSuperAdmin(): boolean {
+    const role = this.userRole().toLowerCase();
+    return role === 'superadmin' || role === 'platformadmin';
+  }
+
+  canWrite(): boolean {
+    const role = this.userRole().toLowerCase();
+    return ['owner', 'admin', 'manager', 'staff', 'superadmin', 'platformadmin'].includes(role);
+  }
+
+  canManage(): boolean {
+    const role = this.userRole().toLowerCase();
+    return ['owner', 'admin', 'manager', 'superadmin', 'platformadmin'].includes(role);
+  }
+
+  canAccessSettings(): boolean {
+    const role = this.userRole().toLowerCase();
+    return ['owner', 'admin', 'superadmin', 'platformadmin'].includes(role);
+  }
+
+  startImpersonation(res: LoginResponse) {
+    const currentToken = this.getToken();
+    const currentUser = this.currentUser();
+    const currentTenant = this.currentTenant();
+    if (currentToken && currentUser && currentTenant && !localStorage.getItem(this.IMPERSONATE_RESTORE_KEY)) {
+      localStorage.setItem(this.IMPERSONATE_RESTORE_KEY, JSON.stringify({
+        token: currentToken,
+        user: currentUser,
+        tenant: currentTenant
+      }));
+    }
+    this.isImpersonating.set(true);
+    this.setSession(res.token, res.user, res.tenant);
+  }
+
+  exitImpersonation() {
+    const raw = localStorage.getItem(this.IMPERSONATE_RESTORE_KEY);
+    if (!raw) {
+      this.logout();
+      return;
+    }
+    try {
+      const saved = JSON.parse(raw);
+      localStorage.removeItem(this.IMPERSONATE_RESTORE_KEY);
+      this.isImpersonating.set(false);
+      this.setSession(saved.token, saved.user, saved.tenant);
+      this.router.navigate(['/superadmin']);
+    } catch {
+      this.logout();
+    }
+  }
+
   logout() {
     localStorage.removeItem(this.TOKEN_KEY);
     localStorage.removeItem(this.USER_KEY);
     localStorage.removeItem(this.TENANT_KEY);
+    localStorage.removeItem(this.IMPERSONATE_RESTORE_KEY);
+    this.isImpersonating.set(false);
     this.currentUser.set(null);
     this.currentTenant.set(null);
     this.router.navigate(['/login']);

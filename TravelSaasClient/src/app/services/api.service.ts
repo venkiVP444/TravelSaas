@@ -480,6 +480,55 @@ export class ApiService {
       .pipe(catchError(this.handleError));
   }
 
+  exportTripsCsv(): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/trips/export`, {
+      headers: this.getHeaders(),
+      responseType: 'blob'
+    }).pipe(catchError(this.handleError));
+  }
+
+  downloadPaymentReceipt(paymentId: string): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/payments/${paymentId}/receipt.pdf`, {
+      headers: this.getHeaders(),
+      responseType: 'blob'
+    }).pipe(catchError(this.handleError));
+  }
+
+  getSuperAdminOverview(): Observable<any> {
+    return this.http.get(`${this.baseUrl}/superadmin/overview`, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
+  getSuperAdminAgencies(): Observable<any[]> {
+    return this.http.get<any[]>(`${this.baseUrl}/superadmin/agencies`, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
+  createSuperAdminAgency(payload: any): Observable<any> {
+    return this.http.post(`${this.baseUrl}/superadmin/agencies`, payload, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
+  updateSuperAdminAgency(id: string, payload: any): Observable<any> {
+    return this.http.put(`${this.baseUrl}/superadmin/agencies/${id}`, payload, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
+  getSuperAdminAgencyUsers(id: string): Observable<any[]> {
+    return this.http.get<any[]>(`${this.baseUrl}/superadmin/agencies/${id}/users`, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
+  upsertSuperAdminAgencyUser(id: string, payload: any): Observable<any> {
+    return this.http.post(`${this.baseUrl}/superadmin/agencies/${id}/users`, payload, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
+  impersonateAgency(tenantId: string): Observable<any> {
+    return this.http.post(`${this.baseUrl}/superadmin/impersonate/${tenantId}`, {}, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
   resolveAssetUrl(url?: string): string {
     if (!url) return '';
     if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:')) {

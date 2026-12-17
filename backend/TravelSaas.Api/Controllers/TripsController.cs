@@ -843,7 +843,7 @@ public class TripsController : ControllerBase
         _context.ActivityLogs.Add(new ActivityLog
         {
             TenantId = tenantId,
-            UserName = "Current User",
+            UserName = GetActorName(),
             Action = "Create",
             EntityType = "Trip",
             EntityId = trip.Id,
@@ -1159,7 +1159,7 @@ public class TripsController : ControllerBase
         _context.ActivityLogs.Add(new ActivityLog
         {
             TenantId = tenantId,
-            UserName = "Current User",
+            UserName = GetActorName(),
             Action = "Publish",
             EntityType = "Trip",
             EntityId = trip.Id,
@@ -1234,7 +1234,7 @@ public class TripsController : ControllerBase
             _context.ActivityLogs.Add(new ActivityLog
             {
                 TenantId = tenantId,
-                UserName = "Current User",
+                UserName = GetActorName(),
                 Action = "StatusChange",
                 EntityType = "Trip",
                 EntityId = trip.Id,
@@ -1341,7 +1341,7 @@ public class TripsController : ControllerBase
         _context.ActivityLogs.Add(new ActivityLog
         {
             TenantId = tenantId,
-            UserName = "Current User",
+            UserName = GetActorName(),
             Action = "Clone",
             EntityType = "Trip",
             EntityId = clone.Id,
@@ -1924,7 +1924,15 @@ public class TripsController : ControllerBase
             await assignmentTransaction.RollbackAsync();
             return Conflict(new { message = "Team assignment changed concurrently. Please retry." });
         }
-        return Ok(assignment);
+        return Ok(new
+        {
+            assignment.Id,
+            assignment.TripId,
+            assignment.MemberId,
+            MemberName = member.FullName,
+            assignment.AssignedRole,
+            assignment.Notes
+        });
     }
 
     [HttpDelete("{id}/team/{assignmentId}")]
@@ -2051,7 +2059,15 @@ public class TripsController : ControllerBase
             await allocationTransaction.RollbackAsync();
             return Conflict(new { message = "Resource allocation changed concurrently. Please retry." });
         }
-        return Ok(assignment);
+        return Ok(new
+        {
+            assignment.Id,
+            assignment.TripId,
+            assignment.ResourceId,
+            ResourceName = res?.Name,
+            assignment.DayNumber,
+            assignment.Notes
+        });
     }
 
     [HttpDelete("{id}/resources/{assignmentId}")]
@@ -2171,6 +2187,7 @@ public class TripsController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Policy = "AgencyManage")]
     public async Task<ActionResult> DeleteTrip(Guid id)
     {
         var tenantId = _tenantService.GetCurrentTenantId();
@@ -2238,4 +2255,9 @@ public class TripsController : ControllerBase
         dt.Kind == DateTimeKind.Utc ? dt
         : dt.Kind == DateTimeKind.Local ? dt.ToUniversalTime()
         : DateTime.SpecifyKind(dt, DateTimeKind.Utc);
+
+    private string GetActorName() =>
+        User.FindFirst("FullName")?.Value
+        ?? User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
+        ?? "System";
 }

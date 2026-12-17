@@ -46,7 +46,7 @@ public class DashboardController : ControllerBase
             .Where(m => m.BookingStatus == "Confirmed")
             .SumAsync(m => m.TotalAmount);
         var actualCollected = await _context.Payments
-            .Where(p => p.Status == PaymentStatus.Paid)
+            .Where(p => p.Status == PaymentStatus.Paid && p.PaymentType == "TravellerPayment")
             .SumAsync(p => p.Amount);
         var actualExpenses = await _context.TripExpenses
             .SumAsync(e => e.Amount);

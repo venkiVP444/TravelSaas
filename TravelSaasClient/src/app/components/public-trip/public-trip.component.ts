@@ -50,9 +50,6 @@ export interface BookingPassengerForm {
               <span class="nav-cutoff-pill" *ngIf="trip()?.lastBookingDate">
                 {{ trip()?.isBookingOpen === false ? 'Booking Closed' : 'Closes' }}: {{ trip()?.lastBookingDate | date:'dd MMM yyyy' }}
               </span>
-              <a *ngIf="auth.isAuthenticated()" routerLink="/trips" class="btn btn-secondary btn-sm">
-                View Details
-              </a>
               <button
                 *ngIf="trip()?.isBookingOpen !== false"
                 class="btn btn-primary"
@@ -78,9 +75,6 @@ export interface BookingPassengerForm {
               </span>
             </div>
           </div>
-          <a *ngIf="auth.isAuthenticated()" routerLink="/trips" class="btn btn-secondary btn-sm">
-            View Details →
-          </a>
         </div>
         <!-- Hero Section -->
         <div class="hero-card">

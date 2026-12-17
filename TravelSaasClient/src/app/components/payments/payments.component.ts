@@ -91,6 +91,7 @@ import { PaymentItem } from '../../models/models';
                 <th>Balance</th>
                 <th>Status</th>
                 <th>Date</th>
+                <th>Receipt</th>
               </tr>
             </thead>
             <tbody>
@@ -129,6 +130,11 @@ import { PaymentItem } from '../../models/models';
                   <span class="status-badge" [ngClass]="p.status.toLowerCase()">{{ p.status }}</span>
                 </td>
                 <td>{{ p.paymentDate | date:'mediumDate' }}</td>
+                <td>
+                  <button class="btn-receipt" (click)="downloadReceipt(p)" title="Download Receipt PDF">
+                    PDF
+                  </button>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -230,6 +236,21 @@ export class PaymentsComponent implements OnInit {
       error: (err) => {
         this.error.set(err?.message || 'Failed to load payments ledger');
         this.loading.set(false);
+      }
+    });
+  }
+
+  downloadReceipt(p: PaymentItem) {
+    this.api.downloadPaymentReceipt(p.id).subscribe({
+      next: (blob: Blob) => {
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${p.receiptNumber || 'receipt'}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.URL.revokeObjectURL(url);
       }
     });
   }
