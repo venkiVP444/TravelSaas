@@ -57,14 +57,16 @@ public class S3CompatibleBlobStorageService : IBlobStorageService, IDisposable
         }
 
         var region = (_config["Storage:S3:Region"] ?? "us-east-1").Trim();
-        var serviceUrl = _config["Storage:S3:ServiceUrl"]?.Trim();
+        var serviceUrl = (_config["Storage:S3:ServiceUrl"] ?? _config["Storage:S3:Endpoint"])?.Trim();
         var forcePathStyle = _config.GetValue<bool?>("Storage:S3:ForcePathStyle") ?? !string.IsNullOrWhiteSpace(serviceUrl);
         var accessKey = _config["Storage:S3:AccessKey"];
         var secretKey = _config["Storage:S3:SecretKey"];
 
         var s3Config = new AmazonS3Config
         {
-            ForcePathStyle = forcePathStyle
+            ForcePathStyle = forcePathStyle,
+            RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
+            ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED
         };
 
         if (!string.IsNullOrWhiteSpace(serviceUrl))
@@ -132,17 +134,20 @@ public class S3CompatibleBlobStorageService : IBlobStorageService, IDisposable
             Key = objectKey,
             InputStream = stream,
             ContentType = contentType,
-            CannedACL = S3CannedACL.Private,
-            AutoCloseStream = false
+            AutoCloseStream = false,
+            DisablePayloadSigning = true
         };
+        if (string.IsNullOrWhiteSpace(_config["Storage:S3:ServiceUrl"]) && string.IsNullOrWhiteSpace(_config["Storage:S3:Endpoint"]))
+        {
+            putRequest.CannedACL = S3CannedACL.Private;
+        }
         putRequest.Metadata.Add("x-amz-meta-tenant-id", tenantSegment);
         putRequest.Metadata.Add("x-amz-meta-original-name", safeOriginalName);
 
         await _s3Client.PutObjectAsync(putRequest);
         _logger.LogInformation("Uploaded private object {ObjectKey} to S3 bucket {Bucket}", objectKey, _bucketName);
 
-        // Return canonical s3:// URI key reference; consumers should call GetPresignedDownloadUrlAsync or GetFileAsync for authorized access.
-        return ($"s3://{_bucketName}/{objectKey}", safeOriginalName);
+        return ($"/uploads/{tenantSegment}/{sanitizedSubFolder}/{uniqueFileName}", safeOriginalName);
     }
 
     public async Task<(Stream fileStream, string contentType, string fileName)?> GetFileAsync(string fileUrl, Guid tenantId)

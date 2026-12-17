@@ -531,6 +531,22 @@ export class ApiService {
 
   resolveAssetUrl(url?: string): string {
     if (!url) return '';
+    if (url.startsWith('s3://')) {
+      const withoutScheme = url.slice(5);
+      const slashIdx = withoutScheme.indexOf('/');
+      if (slashIdx > 0) {
+        const keyParts = withoutScheme.slice(slashIdx + 1).split('/').filter(Boolean);
+        if (keyParts.length >= 3) {
+          const tenantId = keyParts[0];
+          const folder = keyParts[1];
+          const fileName = keyParts.slice(2).join('/');
+          if (folder === 'thumbnails' || folder === 'logos' || folder === 'general') {
+            return `${this.baseUrl.replace(/\/api$/, '')}/api/public/files/${tenantId}/${folder}/${encodeURIComponent(fileName)}`;
+          }
+          return `${this.baseUrl}/uploads/${tenantId}/${folder}/${encodeURIComponent(fileName)}`;
+        }
+      }
+    }
     if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:')) {
       return url;
     }
