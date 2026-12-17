@@ -992,6 +992,45 @@ namespace TravelSaas.Api.Migrations
                     b.ToTable("ResourceTypes");
                 });
 
+            modelBuilder.Entity("TravelSaas.Api.Domain.Entities.StoredFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "CreatedAtUtc");
+
+                    b.ToTable("StoredFiles", t =>
+                        {
+                            t.HasCheckConstraint("CK_StoredFiles_SizeBytes", "\"SizeBytes\" > 0 AND \"SizeBytes\" <= 2097152");
+                        });
+                });
+
             modelBuilder.Entity("TravelSaas.Api.Domain.Entities.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1655,6 +1694,15 @@ namespace TravelSaas.Api.Migrations
                     b.HasOne("TravelSaas.Api.Domain.Entities.ResourceType", null)
                         .WithMany("FieldDefinitions")
                         .HasForeignKey("ResourceTypeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TravelSaas.Api.Domain.Entities.StoredFile", b =>
+                {
+                    b.HasOne("TravelSaas.Api.Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

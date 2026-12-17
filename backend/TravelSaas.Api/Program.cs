@@ -44,6 +44,11 @@ if (storageProvider.Equals("S3", StringComparison.OrdinalIgnoreCase))
 {
     builder.Services.AddSingleton<IBlobStorageService, S3CompatibleBlobStorageService>();
 }
+else if (storageProvider.Equals("Database", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddSingleton<LocalBlobStorageService>();
+    builder.Services.AddScoped<IBlobStorageService, DatabaseBlobStorageService>();
+}
 else
 {
     builder.Services.AddSingleton<IBlobStorageService, LocalBlobStorageService>();
@@ -287,7 +292,9 @@ app.MapMethods("/health/ready", new[] { "GET", "HEAD" }, async (AppDbContext db,
     var storageMode = (cfg["Storage:Provider"] ?? "Local").Trim();
     var storageReady = storageMode.Equals("S3", StringComparison.OrdinalIgnoreCase)
         ? !string.IsNullOrWhiteSpace(cfg["Storage:S3:Bucket"])
-        : Directory.Exists(uploadsPath);
+        : storageMode.Equals("Database", StringComparison.OrdinalIgnoreCase)
+            ? await db.Database.CanConnectAsync()
+            : Directory.Exists(uploadsPath);
     var healthy = canConnect && storageReady;
     var result = new
     {

@@ -16,6 +16,7 @@ public class AppDbContext : DbContext
     }
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
+    public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
     public DbSet<User> Users => Set<User>();
     public DbSet<Trip> Trips => Set<Trip>();
     public DbSet<TripItineraryDay> TripItineraryDays => Set<TripItineraryDay>();
@@ -51,6 +52,7 @@ public class AppDbContext : DbContext
 
         // Global Query Filters for Multi-Tenancy dynamically evaluated per request
         modelBuilder.Entity<User>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<StoredFile>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<Trip>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<TripItineraryDay>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<TripItinerarySchedule>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
@@ -79,6 +81,27 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Tenant>()
             .HasIndex(t => t.Slug)
             .IsUnique();
+
+        modelBuilder.Entity<StoredFile>()
+            .HasIndex(f => new { f.TenantId, f.CreatedAtUtc });
+        modelBuilder.Entity<StoredFile>()
+            .Property(f => f.FileName)
+            .HasMaxLength(255);
+        modelBuilder.Entity<StoredFile>()
+            .Property(f => f.ContentType)
+            .HasMaxLength(100);
+        modelBuilder.Entity<StoredFile>()
+            .Property(f => f.Data)
+            .HasColumnType("bytea");
+        modelBuilder.Entity<StoredFile>()
+            .HasOne<Tenant>()
+            .WithMany()
+            .HasForeignKey(f => f.TenantId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<StoredFile>()
+            .ToTable(t => t.HasCheckConstraint(
+                "CK_StoredFiles_SizeBytes",
+                "\"SizeBytes\" > 0 AND \"SizeBytes\" <= 2097152"));
 
         modelBuilder.Entity<User>()
             .HasIndex(u => new { u.TenantId, u.Email })

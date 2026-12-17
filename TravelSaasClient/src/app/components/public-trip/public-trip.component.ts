@@ -42,7 +42,6 @@ export interface BookingPassengerForm {
               </svg>
               <div class="brand-names">
                 <span class="brand-title">{{ trip()?.companyName || 'V4Journey' }}</span>
-                <span class="brand-tagline">Verified Tour Package</span>
               </div>
             </div>
 
@@ -77,7 +76,7 @@ export interface BookingPassengerForm {
           </div>
         </div>
         <!-- Hero Section -->
-        <div class="hero-card">
+        <div class="hero-card" [class.no-thumbnail]="!trip()?.thumbnailUrl">
           <div class="hero-image-box">
             <img *ngIf="trip()?.thumbnailUrl" [src]="resolveAssetUrl(trip()?.thumbnailUrl)" alt="Tour Hero" />
             <div *ngIf="!trip()?.thumbnailUrl" class="placeholder-hero">
@@ -92,6 +91,26 @@ export interface BookingPassengerForm {
             </div>
 
             <h1 class="tour-title trip-title">{{ trip()?.name }}</h1>
+
+            <div class="mobile-booking-summary">
+              <div>
+                <span class="h-label">From</span>
+                <strong>₹{{ trip()?.adultPrice | number }}</strong>
+              </div>
+              <div>
+                <span class="h-label">Availability</span>
+                <strong>{{ trip()?.isUnlimitedSeats ? 'Open' : (trip()?.availableSeats + ' seats') }}</strong>
+              </div>
+              <button
+                *ngIf="trip()?.isBookingOpen !== false"
+                class="btn btn-primary"
+                type="button"
+                (click)="openBookingInquiry()"
+              >
+                Book / Inquire
+              </button>
+              <strong class="mobile-booking-closed" *ngIf="trip()?.isBookingOpen === false">Bookings closed</strong>
+            </div>
 
             <div class="tour-highlights-grid">
               <div class="highlight-item">
@@ -736,6 +755,10 @@ export interface BookingPassengerForm {
       justify-content: center;
     }
 
+    .hero-card.no-thumbnail .hero-image-box {
+      height: 190px;
+    }
+
     .hero-image-box img {
       width: 100%;
       height: 100%;
@@ -770,6 +793,10 @@ export interface BookingPassengerForm {
       font-weight: 800;
       color: #fff;
       line-height: 1.2;
+    }
+
+    .mobile-booking-summary {
+      display: none;
     }
 
     .tour-highlights-grid {
@@ -1256,6 +1283,47 @@ export interface BookingPassengerForm {
 
     .bm-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     @media (max-width: 540px) { .bm-row { grid-template-columns: 1fr; } }
+    @media (max-width: 540px) {
+      .hero-card.no-thumbnail .hero-image-box {
+        height: 64px;
+      }
+
+      .hero-card.no-thumbnail .placeholder-hero {
+        font-size: 1.5rem;
+      }
+
+      .hero-card.no-thumbnail .mobile-booking-summary {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        align-items: center;
+        gap: 10px;
+        padding: 12px;
+        background: #1b1b26;
+        border: 1px solid #28283a;
+        border-radius: var(--radius-sm);
+      }
+
+      .mobile-booking-summary > div {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .mobile-booking-summary > div strong,
+      .mobile-booking-closed {
+        color: #fff;
+        font-size: 1rem;
+      }
+
+      .mobile-booking-summary .btn {
+        grid-column: 1 / -1;
+        width: 100%;
+      }
+
+      .mobile-booking-closed {
+        grid-column: 1 / -1;
+      }
+    }
 
     .bm-field { display: flex; flex-direction: column; gap: 5px; }
     .bm-field label { font-size: 0.78rem; color: #9c9cb2; }
@@ -1962,4 +2030,3 @@ export class PublicTripComponent implements OnInit, OnDestroy {
     rzp.open();
   }
 }
-

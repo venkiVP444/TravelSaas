@@ -23,7 +23,10 @@ public class DashboardController : ControllerBase
     public async Task<ActionResult<DashboardStatsDto>> GetStats()
     {
         var totalTrips = await _context.Trips.CountAsync(t => t.Status != TripStatus.Archived);
-        var upcomingTrips = await _context.Trips.CountAsync(t => t.Status == TripStatus.Upcoming || t.StartDateTime >= DateTime.UtcNow);
+        var now = DateTime.UtcNow;
+        var upcomingTrips = await _context.Trips.CountAsync(t =>
+            (t.Status == TripStatus.Upcoming || t.Status == TripStatus.Active) &&
+            t.StartDateTime > now);
         
         // Sum revenue from adult and child bookings
         var totalRevenue = await _context.Trips
@@ -77,4 +80,3 @@ public class DashboardController : ControllerBase
         ));
     }
 }
-

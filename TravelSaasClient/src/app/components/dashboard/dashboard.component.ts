@@ -52,14 +52,14 @@ import { DashboardStats } from '../../models/models';
         <!-- Revenue Card (read-only) -->
         <div class="kpi-card">
           <div class="kpi-header">
-            <span class="kpi-label">Estimated Revenue</span>
+            <span class="kpi-label">Booking Value Estimate</span>
             <span class="kpi-icon revenue-icon" aria-hidden="true">₹</span>
           </div>
           <div class="kpi-value text-success">
             ₹{{ (stats()?.totalRevenue ?? 0) | number:'1.0-0' }}
           </div>
           <div class="kpi-footer">
-            <span class="kpi-trend positive">From confirmed bookings</span>
+            <span class="kpi-trend positive">Estimated from seats × listed price; not collections</span>
           </div>
         </div>
 
@@ -696,4 +696,3 @@ export class DashboardComponent implements OnInit {
     }
   }
 }
-

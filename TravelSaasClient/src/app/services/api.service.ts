@@ -555,6 +555,9 @@ export class ApiService {
     if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:')) {
       return url;
     }
+    if (url.startsWith('/api/files/')) {
+      return `${this.baseUrl.replace(/\/api$/, '')}${url}`;
+    }
     if (url.startsWith('/assets/') || url.startsWith('assets/')) {
       return url.startsWith('/') ? url : `/${url}`;
     }
@@ -574,4 +577,3 @@ export class ApiService {
     return origin ? `${origin}${url.startsWith('/') ? '' : '/'}${url}` : url;
   }
 }
-

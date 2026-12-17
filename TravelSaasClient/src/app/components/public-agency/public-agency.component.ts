@@ -199,6 +199,7 @@ export class PublicAgencyComponent implements OnInit {
     const q = this.searchTerm().trim().toLowerCase();
     const cat = this.selectedCategory();
     return this.trips().filter(t => {
+      if (!Number.isFinite(Date.parse(t.startDateTime)) || Date.parse(t.startDateTime) <= Date.now()) return false;
       if (cat !== 'All' && t.category !== cat) return false;
       if (!q) return true;
       return (t.name || '').toLowerCase().includes(q) ||

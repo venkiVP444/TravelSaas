@@ -21,6 +21,17 @@ public class Tenant
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
+public class StoredFile : ITenantScoped
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public string FileName { get; set; } = string.Empty;
+    public string ContentType { get; set; } = string.Empty;
+    public byte[] Data { get; set; } = Array.Empty<byte>();
+    public long SizeBytes { get; set; }
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
 public class User : ITenantScoped
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -535,4 +546,3 @@ public class OrganizationRegistrationOtp
     public Guid? CreatedTenantId { get; set; }
     public Guid? CreatedUserId { get; set; }
 }
-

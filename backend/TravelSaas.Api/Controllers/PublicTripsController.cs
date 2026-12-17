@@ -112,14 +112,14 @@ public class PublicTripsController : ControllerBase
             catch { }
         }
 
+        var catalogNow = DateTime.UtcNow;
         var trips = await _context.Trips.IgnoreQueryFilters()
             .AsNoTracking()
             .Where(t =>
                 t.TenantId == tenant.Id &&
                 t.IsPublished &&
-                t.Status != TripStatus.Archived &&
-                t.Status != TripStatus.Canceled &&
-                t.Status != TripStatus.Completed)
+                t.Status == TripStatus.Upcoming &&
+                t.StartDateTime > catalogNow)
             .OrderBy(t => t.StartDateTime)
             .Select(t => new
             {
@@ -499,6 +499,13 @@ public class PublicTripsController : ControllerBase
         if (trip == null)
         {
             return NotFound(new { message = "This trip is not publicly available." });
+        }
+        var (isBookingOpen, cutoffReason) = EvaluateBookingWindow(
+            trip,
+            trip.IsUnlimitedSeats ? 999999 : Math.Max(0, trip.TotalSeats - trip.BookedSeats));
+        if (!isBookingOpen)
+        {
+            return BadRequest(new { message = cutoffReason ?? "Bookings are currently closed for this trip." });
         }
 
         var booking = await _context.BookingRequests.IgnoreQueryFilters()
@@ -1577,6 +1584,8 @@ public class PublicTripsController : ControllerBase
             return (false, "This trip has been cancelled.");
         if (trip.Status == Domain.Enums.TripStatus.Completed || trip.Status == Domain.Enums.TripStatus.Archived)
             return (false, "This trip has already completed.");
+        if (trip.StartDateTime <= DateTime.UtcNow)
+            return (false, "This trip has already departed.");
         if (trip.Status == Domain.Enums.TripStatus.Active)
             return (false, "This trip has already started and is no longer accepting bookings.");
         if (trip.Status != Domain.Enums.TripStatus.Upcoming)
@@ -1690,4 +1699,3 @@ public class PublicTripsController : ControllerBase
         return list;
     }
 }
-
