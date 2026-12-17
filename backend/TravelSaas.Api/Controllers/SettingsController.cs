@@ -48,7 +48,8 @@ public class SettingsController : ControllerBase
             Country: string.IsNullOrWhiteSpace(stored.Country) ? "India" : stored.Country,
             PostalCode: stored.PostalCode ?? string.Empty,
             PrimaryColor: string.IsNullOrWhiteSpace(stored.PrimaryColor) ? "#ff4500" : stored.PrimaryColor,
-            Description: stored.Description ?? string.Empty
+            Description: stored.Description ?? string.Empty,
+            Slug: tenant.Slug
         ));
     }
 
@@ -112,7 +113,8 @@ public class SettingsController : ControllerBase
             stored.Country,
             stored.PostalCode,
             stored.PrimaryColor,
-            stored.Description
+            stored.Description,
+            tenant.Slug
         );
 
         var tenantDto = new TenantDto(tenant.Id, tenant.Name, tenant.Slug, tenant.LogoUrl);
@@ -203,7 +205,8 @@ public record OrganizationProfileDto(
     string Country,
     string PostalCode,
     string PrimaryColor,
-    string Description
+    string Description,
+    string? Slug = null
 );
 
 public record OrganizationProfileResponse(OrganizationProfileDto Profile, TenantDto Tenant);

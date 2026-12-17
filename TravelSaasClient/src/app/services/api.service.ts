@@ -247,8 +247,13 @@ export class ApiService {
       .pipe(catchError(this.handleError));
   }
 
-  initiatePublicPayment(slug: string, payload: { bookingId: string; idempotencyKey?: string }): Observable<any> {
+  initiatePublicPayment(slug: string, payload: { bookingId: string; idempotencyKey?: string; paymentType?: 'Full' | 'Token' }): Observable<any> {
     return this.http.post(`${this.baseUrl}/public/trips/${slug}/payment/initiate`, payload)
+      .pipe(catchError(this.handleError));
+  }
+
+  getPublicAgencyCatalog(agencySlug: string): Observable<any> {
+    return this.http.get(`${this.baseUrl}/public/agencies/${encodeURIComponent(agencySlug)}`)
       .pipe(catchError(this.handleError));
   }
 

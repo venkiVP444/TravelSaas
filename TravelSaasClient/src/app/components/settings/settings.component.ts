@@ -126,6 +126,15 @@ interface OrgProfileForm {
                   <span class="err-text" *ngIf="orgErrors['businessEmail']">{{ orgErrors['businessEmail'] }}</span>
                 </div>
 
+                <div class="form-field" style="grid-column: 1 / -1; margin-top: 6px; padding: 12px; background: rgba(255,69,0,0.06); border: 1px solid rgba(255,69,0,0.2); border-radius: 10px;" *ngIf="publicCatalogUrl">
+                  <label>Public Catalog Storefront URL (Share on Instagram / Google / WhatsApp)</label>
+                  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:4px;">
+                    <input type="text" [value]="publicCatalogUrl" readonly style="flex:1; min-width:220px;" />
+                    <button type="button" class="btn btn-secondary btn-sm" (click)="copyCatalogUrl()">Copy Link</button>
+                    <a [href]="publicCatalogUrl" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Open Storefront ↗</a>
+                  </div>
+                </div>
+
                 <div class="form-field">
                   <label for="orgPhone">Contact Phone Number</label>
                   <input
@@ -1317,6 +1326,7 @@ export class SettingsComponent implements OnInit {
   accentPresets = ['#ff4500', '#2563eb', '#059669', '#9333ea', '#e11d48'];
 
   orgLoading = signal(true);
+  publicCatalogUrl = '';
   savingOrg = signal(false);
   uploadingLogo = signal(false);
   savingPrefs = signal(false);
@@ -1447,6 +1457,10 @@ export class SettingsComponent implements OnInit {
         };
         this.orgDirty = false;
         this.orgLoading.set(false);
+        const slug = (res as any).slug || this.auth.currentTenant()?.slug;
+        if (slug) {
+          this.publicCatalogUrl = `${window.location.origin}/public/${slug}`;
+        }
         this.cdr.markForCheck();
       },
       error: () => {
@@ -1454,6 +1468,10 @@ export class SettingsComponent implements OnInit {
         this.orgForm.displayName = this.orgForm.name;
         this.orgForm.logoUrl = this.auth.currentTenant()?.logoUrl || '';
         this.orgLoading.set(false);
+        const slug = this.auth.currentTenant()?.slug;
+        if (slug) {
+          this.publicCatalogUrl = `${window.location.origin}/public/${slug}`;
+        }
         this.cdr.markForCheck();
       }
     });
@@ -1534,6 +1552,12 @@ export class SettingsComponent implements OnInit {
 
   getUserInitial(): string {
     return (this.auth.currentUser()?.fullName || 'U').charAt(0).toUpperCase();
+  }
+
+  copyCatalogUrl() {
+    if (!this.publicCatalogUrl) return;
+    navigator.clipboard.writeText(this.publicCatalogUrl);
+    this.toast.success('Public catalog URL copied to clipboard.');
   }
 
   saveOrganization() {

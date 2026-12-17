@@ -67,6 +67,103 @@ public class PublicTripsController : ControllerBase
         return File(fileData.Value.fileStream, fileData.Value.contentType, fileData.Value.fileName);
     }
 
+    [HttpGet("/api/public/agencies/{agencySlug}")]
+    [AllowAnonymous]
+    public async Task<ActionResult> GetPublicAgencyCatalog(string agencySlug)
+    {
+        var normalized = (agencySlug ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return NotFound(new { message = "Agency not found." });
+        }
+
+        var tenant = await _context.Tenants.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Slug.ToLower() == normalized && t.IsActive && t.Status != "Suspended");
+        if (tenant == null)
+        {
+            return NotFound(new { message = "Agency storefront not found or unavailable." });
+        }
+
+        string displayName = tenant.Name;
+        string primaryColor = "#ff4500";
+        string? businessEmail = null;
+        string? contactPhone = null;
+        string? website = null;
+        string? description = null;
+        if (!string.IsNullOrWhiteSpace(tenant.ProfileJson))
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(tenant.ProfileJson);
+                var root = doc.RootElement;
+                if (root.TryGetProperty("displayName", out var dn) && !string.IsNullOrWhiteSpace(dn.GetString()))
+                    displayName = dn.GetString()!;
+                if (root.TryGetProperty("primaryColor", out var pc) && !string.IsNullOrWhiteSpace(pc.GetString()))
+                    primaryColor = pc.GetString()!;
+                if (root.TryGetProperty("businessEmail", out var be) && !string.IsNullOrWhiteSpace(be.GetString()))
+                    businessEmail = be.GetString();
+                if (root.TryGetProperty("contactPhone", out var cp) && !string.IsNullOrWhiteSpace(cp.GetString()))
+                    contactPhone = cp.GetString();
+                if (root.TryGetProperty("website", out var ws) && !string.IsNullOrWhiteSpace(ws.GetString()))
+                    website = ws.GetString();
+                if (root.TryGetProperty("description", out var desc) && !string.IsNullOrWhiteSpace(desc.GetString()))
+                    description = desc.GetString();
+            }
+            catch { }
+        }
+
+        var trips = await _context.Trips.IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(t =>
+                t.TenantId == tenant.Id &&
+                t.IsPublished &&
+                t.Status != TripStatus.Archived &&
+                t.Status != TripStatus.Canceled &&
+                t.Status != TripStatus.Completed)
+            .OrderBy(t => t.StartDateTime)
+            .Select(t => new
+            {
+                t.TripCode,
+                t.Name,
+                t.PublicSlug,
+                t.ThumbnailUrl,
+                t.Category,
+                t.Origin,
+                t.Destination,
+                t.Via,
+                t.StartDateTime,
+                t.EndDateTime,
+                t.Duration,
+                t.AdultPrice,
+                t.ChildPrice,
+                t.TotalSeats,
+                t.BookedSeats,
+                t.IsUnlimitedSeats,
+                AvailableSeats = t.IsUnlimitedSeats ? 999999 : Math.Max(0, t.TotalSeats - t.BookedSeats),
+                t.AllowTokenPayment,
+                t.TokenAmount,
+                Status = t.Status.ToString(),
+                t.LastBookingDate
+            })
+            .ToListAsync();
+
+        return Ok(new
+        {
+            agency = new
+            {
+                name = displayName,
+                slug = tenant.Slug,
+                logoUrl = tenant.LogoUrl,
+                primaryColor,
+                businessEmail,
+                contactPhone,
+                website,
+                description
+            },
+            trips
+        });
+    }
+
     [HttpGet("{slug}")]
     public async Task<ActionResult<PublicTripDto>> GetPublicTrip(string slug)
     {
@@ -133,7 +230,9 @@ public class PublicTripsController : ControllerBase
             isBookingOpen,
             cutoffReason,
             trip.IsUnlimitedSeats,
-            routePoints
+            routePoints,
+            trip.AllowTokenPayment,
+            trip.TokenAmount
         );
 
         return Ok(publicDto);
@@ -424,8 +523,32 @@ public class PublicTripsController : ControllerBase
                 booking.TotalAmount, "INR",
                 "The supplied idempotency key does not match this booking."));
         }
+        var isTokenPayment = string.Equals(request.PaymentType?.Trim(), "Token", StringComparison.OrdinalIgnoreCase);
+        var seatsCount = Math.Max(1, booking.AdultCount + booking.ChildCount);
+        decimal chargeAmount = booking.TotalAmount;
+        if (isTokenPayment)
+        {
+            if (!trip.AllowTokenPayment || !trip.TokenAmount.HasValue || trip.TokenAmount.Value <= 0)
+            {
+                return BadRequest(new InitiatePublicPaymentResponse(
+                    booking.Id, payment.Id, "Blocked", "None", null, null,
+                    booking.TotalAmount, "INR",
+                    "Token advance booking is not enabled for this trip."));
+            }
+            var tokenTotal = decimal.Round(trip.TokenAmount.Value * seatsCount, 2, MidpointRounding.AwayFromZero);
+            if (tokenTotal <= 0 || tokenTotal >= booking.TotalAmount)
+            {
+                return BadRequest(new InitiatePublicPaymentResponse(
+                    booking.Id, payment.Id, "Blocked", "None", null, null,
+                    booking.TotalAmount, "INR",
+                    "Token advance amount must be less than the full booking total."));
+            }
+            chargeAmount = tokenTotal;
+        }
+
         if (payment.Status == BookingPaymentStatus.PaymentInitiated &&
-            !string.IsNullOrWhiteSpace(payment.ExternalReference))
+            !string.IsNullOrWhiteSpace(payment.ExternalReference) &&
+            payment.Amount == chargeAmount)
         {
             return Ok(new InitiatePublicPaymentResponse(
                 booking.Id,
@@ -434,10 +557,14 @@ public class PublicTripsController : ControllerBase
                 payment.Provider,
                 $"https://api.razorpay.com/v1/payments?order_id={Uri.EscapeDataString(payment.ExternalReference)}",
                 payment.ExternalReference,
-                booking.TotalAmount,
+                payment.Amount,
                 "INR",
-                "Existing payment order reused."));
+                "Existing payment order reused.",
+                _configuration["Payments:Razorpay:KeyId"]));
         }
+
+        payment.Amount = chargeAmount;
+        payment.UpdatedAt = DateTime.UtcNow;
 
         var provider = (_configuration["Payments:Provider"] ?? "None").Trim();
         if (provider.Equals("None", StringComparison.OrdinalIgnoreCase) ||
@@ -461,7 +588,7 @@ public class PublicTripsController : ControllerBase
 
         var keyId = _configuration["Payments:Razorpay:KeyId"]!;
         var keySecret = _configuration["Payments:Razorpay:KeySecret"]!;
-        var amountPaise = decimal.ToInt64(decimal.Round(booking.TotalAmount * 100, MidpointRounding.AwayFromZero));
+        var amountPaise = decimal.ToInt64(decimal.Round(chargeAmount * 100, MidpointRounding.AwayFromZero));
         var client = _httpClientFactory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new System.Net.Http.Headers.AuthenticationHeaderValue(
@@ -525,7 +652,7 @@ public class PublicTripsController : ControllerBase
             "Razorpay",
             checkoutUrl,
             externalReference,
-            booking.TotalAmount,
+            chargeAmount,
             "INR",
             null,
             keyId));
@@ -588,7 +715,7 @@ public class PublicTripsController : ControllerBase
             return Unauthorized(new { message = "Invalid payment signature. Booking remains unconfirmed." });
         }
 
-        var expectedMinor = decimal.ToInt64(decimal.Round(booking.TotalAmount * 100, MidpointRounding.AwayFromZero));
+        var expectedMinor = decimal.ToInt64(decimal.Round(payment.Amount * 100, MidpointRounding.AwayFromZero));
         await ConfirmVerifiedBookingPayment(payment, request.RazorpayPaymentId.Trim(), expectedMinor, "INR");
 
         var refreshed = await _context.BookingRequests.IgnoreQueryFilters()
@@ -1201,7 +1328,7 @@ public class PublicTripsController : ControllerBase
         }
 
 
-        var expectedMinor = decimal.ToInt64(decimal.Round(booking.TotalAmount * 100, MidpointRounding.AwayFromZero));
+        var expectedMinor = decimal.ToInt64(decimal.Round(currentPayment.Amount * 100, MidpointRounding.AwayFromZero));
         if (amountMinor != expectedMinor)
         {
             currentPayment.Status = BookingPaymentStatus.PaymentFailed;
@@ -1248,24 +1375,47 @@ public class PublicTripsController : ControllerBase
             ? booking.Passengers.Count
             : booking.AdultCount + booking.ChildCount;
 
+        var paidNow = currentPayment.Amount > 0 && currentPayment.Amount < booking.TotalAmount
+            ? currentPayment.Amount
+            : booking.TotalAmount;
+        var remainingBalance = Math.Max(0, booking.TotalAmount - paidNow);
+        var isPartialPayment = remainingBalance > 0;
+
         var existingTravellers = await _context.TripMembers.IgnoreQueryFilters()
             .Where(tm => tm.BookingRequestId == booking.Id)
             .ToListAsync();
 
-        if (existingTravellers.Any())
+        var membersToUpdate = existingTravellers.Any()
+            ? existingTravellers
+            : BuildPublicTripMembers(trip, booking, isConfirmed: true);
+
+        if (!existingTravellers.Any())
         {
-            foreach (var tm in existingTravellers)
+            _context.TripMembers.AddRange(membersToUpdate);
+        }
+
+        var remainingToAllocate = paidNow;
+        for (int i = 0; i < membersToUpdate.Count; i++)
+        {
+            var tm = membersToUpdate[i];
+            tm.BookingStatus = "Confirmed";
+            tm.BookedBy = "Online";
+            if (!isPartialPayment)
             {
-                tm.BookingStatus = "Confirmed";
                 tm.PaymentStatus = PaymentStatus.Paid;
                 tm.PaidAmount = tm.TotalAmount;
                 tm.BalanceAmount = 0;
-                tm.BookedBy = "Online";
             }
-        }
-        else
-        {
-            _context.TripMembers.AddRange(BuildPublicTripMembers(trip, booking, isConfirmed: true));
+            else
+            {
+                var share = i == membersToUpdate.Count - 1
+                    ? Math.Min(tm.TotalAmount, remainingToAllocate)
+                    : Math.Min(tm.TotalAmount, Math.Min(remainingToAllocate, decimal.Round(paidNow / membersToUpdate.Count, 2, MidpointRounding.AwayFromZero)));
+                remainingToAllocate = Math.Max(0, remainingToAllocate - share);
+                tm.PaidAmount = share;
+                tm.BalanceAmount = Math.Max(0, tm.TotalAmount - share);
+                tm.PaymentStatus = tm.BalanceAmount <= 0 ? PaymentStatus.Paid : (share > 0 ? PaymentStatus.Partial : PaymentStatus.Pending);
+            }
         }
 
         var paymentRecordExists = await _context.Payments.IgnoreQueryFilters()
@@ -1281,13 +1431,15 @@ public class PublicTripsController : ControllerBase
                 TripName = trip.Name,
                 PaymentType = "TravellerPayment",
                 TravellerName = booking.CustomerName,
-                Amount = booking.TotalAmount,
-                Balance = 0,
+                Amount = paidNow,
+                Balance = remainingBalance,
                 PaymentMode = PaymentMode.Online,
                 Status = PaymentStatus.Paid,
                 PaymentDate = DateTime.UtcNow,
                 ReceiptNumber = $"BOOK-{booking.Id:N}",
-                Notes = $"Verified {currentPayment.Provider} payment {providerTransactionId ?? currentPayment.ExternalReference}"
+                Notes = isPartialPayment
+                    ? $"Token advance ({currentPayment.Provider} {providerTransactionId ?? currentPayment.ExternalReference})"
+                    : $"Verified {currentPayment.Provider} payment {providerTransactionId ?? currentPayment.ExternalReference}"
             });
         }
 
@@ -1295,7 +1447,7 @@ public class PublicTripsController : ControllerBase
         booking.PaymentStatus = BookingPaymentStatus.Confirmed;
         booking.PaymentProvider = currentPayment.Provider;
         booking.PaymentReference = providerTransactionId ?? currentPayment.ExternalReference;
-        booking.PaidAmount = booking.TotalAmount;
+        booking.PaidAmount = paidNow;
         booking.PaidAt = DateTime.UtcNow;
         booking.ReviewedAt = DateTime.UtcNow;
         currentPayment.Status = BookingPaymentStatus.Confirmed;

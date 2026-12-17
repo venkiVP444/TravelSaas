@@ -513,6 +513,32 @@ export interface BookingPassengerForm {
                   <strong>₹{{ estimatedTotalComputed() | number }}</strong>
                 </div>
               </div>
+
+              <!-- Payment Option Selector (Token Advance vs Full Amount) -->
+              <div *ngIf="hasTokenOption()" style="margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <button
+                  type="button"
+                  (click)="selectedPaymentType.set('Token')"
+                  [style.borderColor]="selectedPaymentType() === 'Token' ? '#ff4500' : '#2a2a38'"
+                  [style.background]="selectedPaymentType() === 'Token' ? 'rgba(255,69,0,0.12)' : '#12121a'"
+                  style="padding: 12px; border: 1.5px solid; border-radius: 10px; text-align: left; cursor: pointer; color: #fff;"
+                >
+                  <div style="font-size:12px; color:#ff7744; font-weight:700;">Pay Token Advance</div>
+                  <div style="font-size:17px; font-weight:700; margin-top:2px;">₹{{ tokenTotalComputed() | number }}</div>
+                  <div style="font-size:11px; color:#9ca3af; margin-top:2px;">Balance ₹{{ remainingBalanceComputed() | number }} due later</div>
+                </button>
+                <button
+                  type="button"
+                  (click)="selectedPaymentType.set('Full')"
+                  [style.borderColor]="selectedPaymentType() === 'Full' ? '#ff4500' : '#2a2a38'"
+                  [style.background]="selectedPaymentType() === 'Full' ? 'rgba(255,69,0,0.12)' : '#12121a'"
+                  style="padding: 12px; border: 1.5px solid; border-radius: 10px; text-align: left; cursor: pointer; color: #fff;"
+                >
+                  <div style="font-size:12px; color:#4ade80; font-weight:700;">Pay Full Amount</div>
+                  <div style="font-size:17px; font-weight:700; margin-top:2px;">₹{{ estimatedTotalComputed() | number }}</div>
+                  <div style="font-size:11px; color:#9ca3af; margin-top:2px;">Zero remaining balance</div>
+                </button>
+              </div>
             </div>
 
             <div class="bm-actions">
@@ -1365,6 +1391,25 @@ export class PublicTripComponent implements OnInit, OnDestroy {
     return (this.adultCountComputed() * (t.adultPrice || 0)) + (this.childCountComputed() * (t.childPrice || 0));
   });
 
+  selectedPaymentType = signal<'Full' | 'Token'>('Full');
+
+  tokenTotalComputed = computed(() => {
+    const t = this.trip();
+    if (!t || !t.allowTokenPayment || !t.tokenAmount || t.tokenAmount <= 0) return 0;
+    const seats = Math.max(1, this.passengers().length);
+    return Math.round(t.tokenAmount * seats);
+  });
+
+  hasTokenOption = computed(() => {
+    const tok = this.tokenTotalComputed();
+    const total = this.estimatedTotalComputed();
+    return tok > 0 && total > 0 && tok < total;
+  });
+
+  remainingBalanceComputed = computed(() => {
+    return Math.max(0, this.estimatedTotalComputed() - this.tokenTotalComputed());
+  });
+
   passengerNamesSummary = computed(() => {
     this.paxVersion();
     return this.passengers().map(p => p.fullName.trim()).filter(Boolean).join(', ');
@@ -1790,7 +1835,8 @@ export class PublicTripComponent implements OnInit, OnDestroy {
         this.unlockBodyScroll();
         this.api.initiatePublicPayment(this.slug, {
           bookingId: booking.id,
-          idempotencyKey
+          idempotencyKey,
+          paymentType: this.hasTokenOption() ? this.selectedPaymentType() : 'Full'
         }).subscribe({
           next: (payment) => {
             if (payment.status === 'PaymentInitiated' && payment.externalReference) {

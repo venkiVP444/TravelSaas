@@ -127,7 +127,9 @@ import { PaymentItem } from '../../models/models';
                 <td class="amount-cell">₹{{ p.amount | number:'1.0-0' }}</td>
                 <td>₹{{ p.balance | number:'1.0-0' }}</td>
                 <td>
-                  <span class="status-badge" [ngClass]="p.status.toLowerCase()">{{ p.status }}</span>
+                  <span class="status-badge" [ngClass]="p.balance > 0 ? 'partial' : p.status.toLowerCase()">
+                    {{ p.balance > 0 ? 'Partial / Token' : p.status }}
+                  </span>
                 </td>
                 <td>{{ p.paymentDate | date:'mediumDate' }}</td>
                 <td>
@@ -177,6 +179,8 @@ import { PaymentItem } from '../../models/models';
     .status-badge.partial, .status-badge.pending { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
     .state-box { padding: 48px 20px; text-align: center; color: var(--text-dim, #94a3b8); }
     .state-box.error { color: #f87171; }
+    .status-badge.partial { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+    .btn-receipt { background: #1e1e2b; color: #e5e7eb; border: 1px solid #2e2e40; border-radius: 6px; padding: 4px 10px; font-size: 11px; cursor: pointer; }
   `]
 })
 export class PaymentsComponent implements OnInit {

@@ -341,6 +341,24 @@ const DEFAULT_INLINE_STATUS = 'Scheduled';
               </div>
             </div>
 
+            <!-- Advance / Token Booking Option -->
+            <div class="token-booking-box" style="margin-top: 14px; padding: 12px; background: rgba(255,69,0,0.06); border: 1px solid rgba(255,69,0,0.22); border-radius: 10px;">
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; font-weight:600; color:#f4f4f8;">
+                <input type="checkbox" [(ngModel)]="allowTokenPayment" style="width:16px; height:16px; accent-color:#ff4500;" />
+                <span>Allow Advance / Token Booking</span>
+              </label>
+              <div *ngIf="allowTokenPayment" style="margin-top: 10px;">
+                <label for="tokenAmount" style="display:block; font-size:12px; color:#9ca3af; margin-bottom:4px;">Token Amount per Seat (₹)</label>
+                <div class="currency-input">
+                  <span class="currency-prefix">₹</span>
+                  <input id="tokenAmount" type="number" [(ngModel)]="tokenAmount" min="1" [max]="adultPrice > 1 ? adultPrice - 1 : 999999" placeholder="e.g. 1500" />
+                </div>
+                <span *ngIf="tokenAmount !== null && (tokenAmount <= 0 || (adultPrice > 0 && tokenAmount >= adultPrice))" style="display:block; margin-top:4px; font-size:11px; color:#f87171;">
+                  Token amount must be greater than ₹0 and less than Adult Price (₹{{ adultPrice | number }}).
+                </span>
+              </div>
+            </div>
+
             <div class="form-row" style="margin-top: 14px;">
               <div class="form-field">
                 <label for="lastBookingDate">Last Booking Date</label>
@@ -1743,6 +1761,8 @@ export class CreateTripComponent implements OnInit {
   childSpends: number | null = null;
   childMargin: number | null = null;
   childPrice = 0;
+  allowTokenPayment = false;
+  tokenAmount: number | null = null;
 
   // Dynamic Custom Fields
   tripCustomFields: CustomField[] = [];
@@ -1871,6 +1891,8 @@ export class CreateTripComponent implements OnInit {
           this.childSpends = trip.childSpends;
           this.childMargin = trip.childMargin;
           this.childPrice = trip.childPrice;
+          this.allowTokenPayment = !!trip.allowTokenPayment;
+          this.tokenAmount = trip.tokenAmount ?? null;
           this.routePoints = (trip as any).routePoints?.map((point: any) => ({
             id: point.id,
             pointType: point.pointType,
@@ -2679,6 +2701,8 @@ export class CreateTripComponent implements OnInit {
       childPrice: this.childPrice || 0,
       childSpends: Number(this.childSpends) || 0,
       childMargin: Number(this.childMargin) || 0,
+      allowTokenPayment: this.allowTokenPayment,
+      tokenAmount: this.allowTokenPayment ? (Number(this.tokenAmount) || 0) : null,
       status: finalStatus,
       customFieldsJson: JSON.stringify(this.customFieldValues),
       days: daysPayload,

@@ -1055,6 +1055,9 @@ namespace TravelSaas.Api.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<bool>("AllowTokenPayment")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("BookedSeats")
                         .HasColumnType("integer");
 
@@ -1137,6 +1140,10 @@ namespace TravelSaas.Api.Migrations
 
                     b.Property<string>("ThumbnailUrl")
                         .HasColumnType("text");
+
+                    b.Property<decimal?>("TokenAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
 
                     b.Property<int>("TotalSeats")
                         .HasColumnType("integer");

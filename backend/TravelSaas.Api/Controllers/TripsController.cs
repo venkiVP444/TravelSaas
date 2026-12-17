@@ -194,7 +194,9 @@ public class TripsController : ControllerBase
                 t.ChildPrice,
                 t.IsPublished,
                 t.PublicSlug,
-                t.IsUnlimitedSeats
+                t.IsUnlimitedSeats,
+                t.AllowTokenPayment,
+                t.TokenAmount
             ))
             .ToListAsync();
 
@@ -614,7 +616,9 @@ public class TripsController : ControllerBase
             actualExpenses,
             actualProfit,
             trip.IsUnlimitedSeats,
-            routePointDtos
+            routePointDtos,
+            trip.AllowTokenPayment,
+            trip.TokenAmount
         );
 
         return Ok(detail);
@@ -705,6 +709,8 @@ public class TripsController : ControllerBase
             ChildPrice = request.ChildPrice,
             ChildSpends = request.ChildSpends,
             ChildMargin = request.ChildMargin > 0 ? request.ChildMargin : (request.ChildPrice - request.ChildSpends),
+            AllowTokenPayment = request.AllowTokenPayment && (request.TokenAmount ?? 0) > 0,
+            TokenAmount = request.AllowTokenPayment ? request.TokenAmount : null,
             Status = status,
             CustomFieldsJson = request.CustomFieldsJson ?? "{}",
             CreatedAt = DateTime.UtcNow,
@@ -928,6 +934,8 @@ public class TripsController : ControllerBase
         trip.ChildPrice = request.ChildPrice;
         trip.ChildSpends = request.ChildSpends;
         trip.ChildMargin = request.ChildMargin;
+        trip.AllowTokenPayment = request.AllowTokenPayment && (request.TokenAmount ?? 0) > 0;
+        trip.TokenAmount = request.AllowTokenPayment ? request.TokenAmount : null;
         trip.UpdatedAt = DateTime.UtcNow;
 
         // Preserve current status unless explicitly changed in request

@@ -19,7 +19,9 @@ public record TripListDto(
     decimal ChildPrice,
     bool IsPublished,
     string? PublicSlug,
-    bool IsUnlimitedSeats = false
+    bool IsUnlimitedSeats = false,
+    bool AllowTokenPayment = false,
+    decimal? TokenAmount = null
 );
 
 public record TripDetailDto(
@@ -69,7 +71,9 @@ public record TripDetailDto(
     decimal ActualExpenses = 0,
     decimal ActualProfit = 0,
     bool IsUnlimitedSeats = false,
-    List<TripRoutePointDto>? RoutePoints = null
+    List<TripRoutePointDto>? RoutePoints = null,
+    bool AllowTokenPayment = false,
+    decimal? TokenAmount = null
 );
 
 public record TripRoutePointDto(
@@ -190,7 +194,9 @@ public record CreateTripRequest(
     List<CreateScheduleItemRequest>? Schedules,
     DateTime? LastBookingDate = null,
     bool IsUnlimitedSeats = false,
-    List<CreateRoutePointRequest>? RoutePoints = null
+    List<CreateRoutePointRequest>? RoutePoints = null,
+    bool AllowTokenPayment = false,
+    decimal? TokenAmount = null
 );
 
 public record CreateRoutePointRequest(
@@ -330,7 +336,8 @@ public record CreatePublicBookingRequest(
 
 public record InitiatePublicPaymentRequest(
     Guid BookingId,
-    string? IdempotencyKey = null
+    string? IdempotencyKey = null,
+    string? PaymentType = "Full"
 );
 
 public record InitiatePublicPaymentResponse(
@@ -418,7 +425,9 @@ public record PublicTripDto(
     bool IsBookingOpen = true,
     string? BookingCutoffReason = null,
     bool IsUnlimitedSeats = false,
-    List<PublicRoutePointDto>? RoutePoints = null
+    List<PublicRoutePointDto>? RoutePoints = null,
+    bool AllowTokenPayment = false,
+    decimal? TokenAmount = null
 );
 
 public record PublicRoutePointDto(

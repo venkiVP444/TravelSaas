@@ -65,6 +65,9 @@ public class Trip : ITenantScoped
     public decimal ChildSpends { get; set; }
     public decimal ChildMargin { get; set; }
 
+    public bool AllowTokenPayment { get; set; } = false;
+    public decimal? TokenAmount { get; set; }
+
     public TripStatus Status { get; set; } = TripStatus.Draft;
     
     // Publishing fields

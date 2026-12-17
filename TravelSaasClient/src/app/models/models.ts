@@ -44,6 +44,8 @@ export interface TripListItem {
   isPublished: boolean;
   publicSlug?: string;
   isUnlimitedSeats?: boolean;
+  allowTokenPayment?: boolean;
+  tokenAmount?: number | null;
 }
 
 export interface TripDetail {
@@ -94,6 +96,8 @@ export interface TripDetail {
   actualExpenses?: number;
   actualProfit?: number;
   routePoints?: TripRoutePoint[];
+  allowTokenPayment?: boolean;
+  tokenAmount?: number | null;
 }
 
 export interface TripRoutePoint {
@@ -428,6 +432,8 @@ export interface PublicTrip {
   bookingCutoffReason?: string;
   isUnlimitedSeats?: boolean;
   routePoints?: PublicRoutePoint[];
+  allowTokenPayment?: boolean;
+  tokenAmount?: number | null;
 }
 
 export interface PublicRoutePoint {

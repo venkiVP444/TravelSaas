@@ -12,6 +12,7 @@ import { PublicTripComponent } from './components/public-trip/public-trip.compon
 import { SettingsComponent } from './components/settings/settings.component';
 import { PaymentsComponent } from './components/payments/payments.component';
 import { SuperAdminComponent } from './components/super-admin/super-admin.component';
+import { PublicAgencyComponent } from './components/public-agency/public-agency.component';
 
 export const routes: Routes = [
   { path: 'login', component: LoginComponent },
@@ -28,6 +29,7 @@ export const routes: Routes = [
   { path: 'superadmin', component: SuperAdminComponent, canActivate: [authGuard], data: { roles: ['SuperAdmin', 'PlatformAdmin'] } },
   { path: 'public/trips/:slug', component: PublicTripComponent },
   { path: 'trips/public/:slug', component: PublicTripComponent },
+  { path: 'public/:agencySlug', component: PublicAgencyComponent },
   { path: 'settings', component: SettingsComponent, canActivate: [authGuard], data: { roles: ['Owner', 'Admin', 'SuperAdmin', 'PlatformAdmin'] } },
   { path: '**', redirectTo: 'dashboard' }
 ];
