@@ -332,12 +332,12 @@ using (var scope = app.Services.CreateScope())
             logger.LogInformation("Production environment active: Demo seed accounts omitted to protect production data.");
         }
 
-        // Ensure a SuperAdmin account exists for platform management
+        // Ensure configured SuperAdmin account exists and has SuperAdmin role
         var superAdminEmail = (builder.Configuration["SuperAdmin:Email"] ?? "superadmin@v4journey.com").Trim().ToLowerInvariant();
         var superAdminPassword = builder.Configuration["SuperAdmin:Password"] ?? "SuperAdmin@123";
-        var hasSuperAdmin = await context.Users.IgnoreQueryFilters()
-            .AnyAsync(u => u.Role == "SuperAdmin" || u.Email.ToLower() == superAdminEmail);
-        if (!hasSuperAdmin && await context.Tenants.AnyAsync())
+        var configuredSuperAdmin = await context.Users.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(u => u.Email.ToLower() == superAdminEmail);
+        if (configuredSuperAdmin == null && await context.Tenants.AnyAsync())
         {
             var rootTenantId = await context.Tenants.OrderBy(t => t.CreatedAt).Select(t => t.Id).FirstAsync();
             context.Users.Add(new TravelSaas.Api.Domain.Entities.User
@@ -353,6 +353,13 @@ using (var scope = app.Services.CreateScope())
             });
             await context.SaveChangesAsync();
             logger.LogInformation("Bootstrapped SuperAdmin account ({Email}).", superAdminEmail);
+        }
+        else if (configuredSuperAdmin != null && (configuredSuperAdmin.Role != "SuperAdmin" || !configuredSuperAdmin.IsActive))
+        {
+            configuredSuperAdmin.Role = "SuperAdmin";
+            configuredSuperAdmin.IsActive = true;
+            await context.SaveChangesAsync();
+            logger.LogInformation("Promoted existing account ({Email}) to SuperAdmin.", superAdminEmail);
         }
     }
     catch (Exception ex)
