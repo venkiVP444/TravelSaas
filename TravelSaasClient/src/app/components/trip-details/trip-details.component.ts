@@ -7,6 +7,7 @@ import { ToastService } from '../../services/toast.service';
 import { TripDetail, MemberItem, ResourceItem, ResourceConflict, TripTraveller } from '../../models/models';
 import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
 import { LocationAutocompleteComponent } from '../shared/location-autocomplete.component';
+import { QrModalComponent } from '../shared/qr-modal.component';
 import { CountryCode } from 'libphonenumber-js';
 import { COUNTRY_PHONE_OPTIONS, getCountryCallingPrefix, processPhoneInput } from '../../utils/phone.util';
 import { extractOriginCity, isPlaceInsideOrigin } from '../../utils/location.util';
@@ -21,7 +22,7 @@ import {
 @Component({
   selector: 'app-trip-details',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, ConfirmDialogComponent, LocationAutocompleteComponent],
+  imports: [CommonModule, RouterModule, FormsModule, ConfirmDialogComponent, LocationAutocompleteComponent, QrModalComponent],
   template: `
     <div class="trip-details-page" *ngIf="trip(); else loadingTpl">
       <!-- Top Header Navigation -->
@@ -643,6 +644,7 @@ import {
           </div>
           <div class="modal-footer">
             <button class="btn btn-secondary" *ngIf="trip()?.isPublished" (click)="unpublishTrip()">Unpublish</button>
+            <button class="btn btn-secondary" *ngIf="trip()?.isPublished" (click)="showTripQr.set(true)">QR Code</button>
             <button class="btn btn-primary" *ngIf="!trip()?.isPublished" (click)="publishTrip()">Publish Now</button>
             <button class="btn btn-outline-primary" *ngIf="trip()?.isPublished" (click)="viewPublicPage()">Open Page →</button>
           </div>
@@ -938,6 +940,15 @@ import {
       </div>
 
       <!-- Reusable Confirmation Dialog -->
+      <app-qr-modal
+        [isOpen]="showTripQr()"
+        [title]="trip()?.name || 'Trip Booking Page'"
+        [subtitle]="(trip()?.origin || '') + ' → ' + (trip()?.destination || '')"
+        [url]="getPublicUrl()"
+        [agencyName]="'V4Journey'"
+        [fileName]="(trip()?.publicSlug || 'trip') + '-qr'"
+        (closed)="showTripQr.set(false)"
+      ></app-qr-modal>
       <app-confirm-dialog
         [open]="confirmState.open"
         [title]="confirmState.title"
@@ -1740,6 +1751,7 @@ export class TripDetailsComponent implements OnInit {
 
   // Publish Modal
   showPublishModal = false;
+  showTripQr = signal(false);
 
   // Add Traveller Modal
   showTravellerModal = false;

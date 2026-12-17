@@ -10,6 +10,7 @@ import {
   UserPreferences
 } from '../../services/preferences.service';
 import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
+import { QrModalComponent } from '../shared/qr-modal.component';
 
 type SettingsSection = 'organization' | 'preferences' | 'notifications' | 'security';
 
@@ -32,7 +33,7 @@ interface OrgProfileForm {
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, ConfirmDialogComponent],
+  imports: [CommonModule, FormsModule, ConfirmDialogComponent, QrModalComponent],
   template: `
     <div class="settings-page">
       <!-- Page Header -->
@@ -131,6 +132,7 @@ interface OrgProfileForm {
                   <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:4px;">
                     <input type="text" [value]="publicCatalogUrl" readonly style="flex:1; min-width:220px;" />
                     <button type="button" class="btn btn-secondary btn-sm" (click)="copyCatalogUrl()">Copy Link</button>
+                    <button type="button" class="btn btn-secondary btn-sm" (click)="showQrModal.set(true)">QR Code</button>
                     <a [href]="publicCatalogUrl" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Open Storefront ↗</a>
                   </div>
                 </div>
@@ -736,6 +738,17 @@ interface OrgProfileForm {
         </main>
       </div>
 
+      <app-qr-modal
+        [isOpen]="showQrModal()"
+        [title]="'Agency Public Catalog'"
+        [subtitle]="'Scan to browse all published trips'"
+        [url]="publicCatalogUrl"
+        [agencyName]="orgForm.displayName || orgForm.name || 'V4Journey'"
+        [logoUrl]="effectiveLogoPreviewUrl"
+        [brandColor]="orgForm.primaryColor || '#ff4500'"
+        [fileName]="(auth.currentTenant()?.slug || 'agency') + '-catalog-qr'"
+        (closed)="showQrModal.set(false)"
+      ></app-qr-modal>
       <app-confirm-dialog
         [open]="showSignOutConfirm"
         title="Sign Out"
@@ -1326,6 +1339,7 @@ export class SettingsComponent implements OnInit {
   accentPresets = ['#ff4500', '#2563eb', '#059669', '#9333ea', '#e11d48'];
 
   orgLoading = signal(true);
+  showQrModal = signal(false);
   publicCatalogUrl = '';
   savingOrg = signal(false);
   uploadingLogo = signal(false);

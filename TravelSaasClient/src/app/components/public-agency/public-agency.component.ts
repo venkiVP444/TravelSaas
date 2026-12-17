@@ -3,11 +3,12 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { ApiService } from '../../services/api.service';
+import { QrModalComponent } from '../shared/qr-modal.component';
 
 @Component({
   selector: 'app-public-agency',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule, QrModalComponent],
   template: `
     <div class="storefront" [style.--brand-color]="agency()?.primaryColor || '#ff4500'">
       <div *ngIf="loading()" class="state-screen">Loading travel catalog...</div>
@@ -21,8 +22,8 @@ import { ApiService } from '../../services/api.service';
         <header class="sf-header">
           <div class="sf-header-inner">
             <div class="sf-brand">
-              <img *ngIf="agency().logoUrl" [src]="api.resolveAssetUrl(agency().logoUrl)" alt="Logo" class="sf-logo" />
-              <div *ngIf="!agency().logoUrl" class="sf-logo-mark">{{ (agency().name || 'V').charAt(0).toUpperCase() }}</div>
+              <img *ngIf="effectiveLogoUrl()" [src]="effectiveLogoUrl()" (error)="logoFailed.set(true)" alt="Logo" class="sf-logo" />
+              <div *ngIf="!effectiveLogoUrl()" class="sf-logo-mark">{{ (agency().name || 'V').charAt(0).toUpperCase() }}</div>
               <div>
                 <h1>{{ agency().name }}</h1>
                 <p *ngIf="agency().description">{{ agency().description }}</p>
@@ -33,9 +34,12 @@ import { ApiService } from '../../services/api.service';
               </div>
             </div>
 
-            <a [href]="whatsappShareUrl()" target="_blank" rel="noopener noreferrer" class="btn-wa">
-              Share Catalog on WhatsApp
-            </a>
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+              <button type="button" class="btn-qr-sf" (click)="showQrModal.set(true)">QR Code</button>
+              <a [href]="whatsappShareUrl()" target="_blank" rel="noopener noreferrer" class="btn-wa">
+                Share Catalog on WhatsApp
+              </a>
+            </div>
           </div>
         </header>
 
@@ -108,6 +112,18 @@ import { ApiService } from '../../services/api.service';
             </article>
           </div>
         </main>
+
+        <app-qr-modal
+          [isOpen]="showQrModal()"
+          [title]="agency().name + ' — Trip Catalog'"
+          [subtitle]="'Scan to browse & book upcoming tours'"
+          [url]="currentUrl()"
+          [agencyName]="agency().name"
+          [logoUrl]="effectiveLogoUrl()"
+          [brandColor]="agency().primaryColor || '#ff4500'"
+          [fileName]="(agency().slug || 'agency') + '-catalog-qr'"
+          (closed)="showQrModal.set(false)"
+        ></app-qr-modal>
       </ng-container>
     </div>
   `,
@@ -123,6 +139,7 @@ import { ApiService } from '../../services/api.service';
     .sf-brand p { margin: 4px 0 0; color: #9ca3af; font-size: 13px; max-width: 560px; }
     .sf-contact-pills { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; color: #cbd5e1; }
     .btn-wa { background: #16a34a; color: #fff; text-decoration: none; padding: 10px 16px; border-radius: 9px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+    .btn-qr-sf { background: #1e1e2b; color: #f4f4f8; border: 1px solid #2e2e40; padding: 10px 14px; border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer; }
     .sf-main { max-width: 1200px; margin: 0 auto; padding: 24px 20px 60px; }
     .sf-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 24px; }
     .sf-search { background: #14141c; border: 1px solid #272736; border-radius: 9px; padding: 10px 14px; color: #fff; min-width: 260px; flex: 1; max-width: 400px; }
@@ -157,6 +174,20 @@ export class PublicAgencyComponent implements OnInit {
   trips = signal<any[]>([]);
   searchTerm = signal('');
   selectedCategory = signal('All');
+  showQrModal = signal(false);
+  logoFailed = signal(false);
+
+  effectiveLogoUrl(): string {
+    const raw = (this.agency()?.logoUrl || '').trim();
+    if (this.logoFailed() || !raw || raw === '/assets/v4journey-logo.png') {
+      return '';
+    }
+    return this.api.resolveAssetUrl(raw);
+  }
+
+  currentUrl(): string {
+    return window.location.href;
+  }
 
   categories = computed(() => {
     const set = new Set<string>();

@@ -4,14 +4,16 @@ import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { OverlayModule, ConnectedPosition } from '@angular/cdk/overlay';
 import { ApiService } from '../../services/api.service';
+import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
 import { TripListItem, PagedResult } from '../../models/models';
 import { ValidDateDirective } from '../../directives/valid-date.directive';
+import { QrModalComponent } from '../shared/qr-modal.component';
 
 @Component({
   selector: 'app-trips-list',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, OverlayModule, ValidDateDirective],
+  imports: [CommonModule, RouterModule, FormsModule, OverlayModule, ValidDateDirective, QrModalComponent],
   template: `
     <div class="trips-container">
       <!-- Main Content Area -->
@@ -29,6 +31,9 @@ import { ValidDateDirective } from '../../directives/valid-date.directive';
               <button class="btn btn-secondary btn-sm" (click)="bulkUpdateStatus('Active')">Mark Active</button>
               <button class="btn btn-secondary btn-sm" (click)="bulkUpdateStatus('Completed')">Mark Completed</button>
             </ng-container>
+            <button class="btn btn-export" *ngIf="auth.currentTenant()?.slug" (click)="showStorefrontQr.set(true)">
+              QR Code
+            </button>
             <button class="btn btn-export" (click)="exportTrips()">
               <span class="v-icon">V</span> Export
             </button>
@@ -354,6 +359,15 @@ import { ValidDateDirective } from '../../directives/valid-date.directive';
         <button type="button" class="btn btn-secondary btn-sm" (click)="clearColumnFilter()">Clear</button>
         <button type="button" class="btn btn-primary btn-sm" (click)="applyColumnFilter()">Apply</button>
       </div>
+      <app-qr-modal
+        [isOpen]="showStorefrontQr()"
+        [title]="'Agency Public Catalog'"
+        [subtitle]="'Scan to browse all published trips'"
+        [url]="storefrontUrl()"
+        [agencyName]="auth.currentTenant()?.name || 'V4Journey'"
+        [fileName]="(auth.currentTenant()?.slug || 'agency') + '-catalog-qr'"
+        (closed)="showStorefrontQr.set(false)"
+      ></app-qr-modal>
     </div>
   `,
   styles: [`
@@ -828,7 +842,14 @@ import { ValidDateDirective } from '../../directives/valid-date.directive';
 })
 export class TripsListComponent implements OnInit {
   private api = inject(ApiService);
+  auth = inject(AuthService);
   private toast = inject(ToastService);
+  showStorefrontQr = signal(false);
+
+  storefrontUrl(): string {
+    const slug = this.auth.currentTenant()?.slug || '';
+    return slug ? `${window.location.origin}/public/${slug}` : '';
+  }
   private router = inject(Router);
   private route = inject(ActivatedRoute);
 
