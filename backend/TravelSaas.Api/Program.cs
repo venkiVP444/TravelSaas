@@ -40,9 +40,11 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 // 2. Storage Services
 var configuredStorageProvider = builder.Configuration["Storage:Provider"];
-var storageProvider = string.IsNullOrWhiteSpace(configuredStorageProvider)
-    ? builder.Environment.IsProduction() ? "Database" : "Local"
-    : configuredStorageProvider.Trim();
+var storageProvider = string.Equals(configuredStorageProvider?.Trim(), "S3", StringComparison.OrdinalIgnoreCase)
+    ? "S3"
+    : builder.Environment.IsProduction()
+        ? "Database"
+        : string.IsNullOrWhiteSpace(configuredStorageProvider) ? "Local" : configuredStorageProvider.Trim();
 if (storageProvider.Equals("S3", StringComparison.OrdinalIgnoreCase))
 {
     builder.Services.AddSingleton<IBlobStorageService, S3CompatibleBlobStorageService>();
@@ -293,9 +295,11 @@ app.MapMethods("/health/ready", new[] { "GET", "HEAD" }, async (AppDbContext db,
 {
     var canConnect = await db.Database.CanConnectAsync();
     var configuredStorageMode = cfg["Storage:Provider"];
-    var storageMode = string.IsNullOrWhiteSpace(configuredStorageMode)
-        ? app.Environment.IsProduction() ? "Database" : "Local"
-        : configuredStorageMode.Trim();
+    var storageMode = string.Equals(configuredStorageMode?.Trim(), "S3", StringComparison.OrdinalIgnoreCase)
+        ? "S3"
+        : app.Environment.IsProduction()
+            ? "Database"
+            : string.IsNullOrWhiteSpace(configuredStorageMode) ? "Local" : configuredStorageMode.Trim();
     var storageReady = storageMode.Equals("S3", StringComparison.OrdinalIgnoreCase)
         ? !string.IsNullOrWhiteSpace(cfg["Storage:S3:Bucket"])
         : storageMode.Equals("Database", StringComparison.OrdinalIgnoreCase)
